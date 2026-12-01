@@ -1248,6 +1248,10 @@ in
       echo "Kudu TServer Kerberos required (principal=$KUDU_SPN advertise=$KUDU_RPC_ADVERTISE)"
 
       echo "Starting Kudu Tablet Server..."
+      # Codegen row projection calls a null JIT function (SIGSEGV @ 0x0 in
+      # MRSRowProjectorImpl<codegen::RowProjector>::ProjectRowForRead). That
+      # abort loop ran from 2026-11-01 until the process was left up at
+      # 2026-12-01 00:18. The non-codegen projector does the same scan.
       exec "$KUDU_BUILD/bin/kudu-tserver" \
         --fs_data_dirs="$KUDU_HOME/tserver/data" \
         --fs_wal_dir="$KUDU_HOME/tserver/wal" \
@@ -1257,6 +1261,7 @@ in
         --rpc_bind_addresses="$KUDU_RPC_BIND" \
         --unlock_unsafe_flags \
         --array_cell_max_elem_num=4096 \
+        --mrs_use_codegen=false \
         "''${KUDU_AUTH_ARGS[@]}"
     '';
     process-compose = {
