@@ -480,27 +480,11 @@ up:
       kill "$pid" 2>/dev/null || true
     done < <(ps -eo pid=,args=)
     signals_pg_stop_ours "$ROOT"
-    # devenv's strict-port check is stricter than "no listener": on 2026-08-25
-    # it refused :5455 while nothing listened, right after the postmaster was
-    # killed and its clients (the gaius engine's strip reader) still held
-    # sockets to that port. Wait for the port to be absent from EVERY socket
-    # state, not just LISTEN, before evaluating the graph.
-    for _ in $(seq 1 60); do
-      if signals_port_free "$(signals_pg_port)" && ! ss -tanH 2>/dev/null | grep -qE "[:.]$(signals_pg_port)[[:space:]]"; then
-        break
-      fi
-      sleep 1
-    done
-    for _ in 1 2 3 4 5 6 7 8 9 10; do
-      if signals_port_free "$(signals_pg_port)"; then
-        break
-      fi
-      sleep 0.5
-    done
-    if ! signals_port_free "$(signals_pg_port)"; then
-      echo "ERROR: :$(signals_pg_port) still bound after stopping our postmaster" >&2
-      exit 1
-    fi
+    # devenv binds each strict port on 0.0.0.0 without SO_REUSEADDR. A
+    # listener-only check passes while TIME_WAIT (tcp_fin_timeout=60) still
+    # makes that bind fail, and devenv gives up after about 35s.
+    # shellcheck disable=SC2046
+    signals_wait_ports_quiet $(signals_strict_ports)
     devenv up -d
 
 down:
@@ -512,7 +496,9 @@ down:
     # shellcheck source=/dev/null
     . "$ROOT/scripts/signals_port_lattice.sh"
     signals_pg_stop_ours "$ROOT"
-    echo "stack down — signals :5455 free (system :5432 and other devenvs untouched)"
+    # shellcheck disable=SC2046
+    signals_wait_ports_quiet $(signals_strict_ports)
+    echo "stack down — signals strict ports bindable (system :5432 and other devenvs untouched)"
 
 # Require federation (YK+Knative) only.
 federation-ready:

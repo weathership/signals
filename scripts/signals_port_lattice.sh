@@ -35,6 +35,75 @@ signals_port_free() {
   ! ss -ltn 2>/dev/null | grep -qE ":${port}\\s"
 }
 
+# Ports devenv refuses to start without (strictPorts). Not the Kubernetes
+# node ports, which stay up across a foundation restart.
+signals_strict_ports() {
+  echo 5455 8848 9010 9011 7050 7051 8050 8051 8181 8182 21010 21011 6080 9889 21050 25000 25010 25020
+}
+
+# Same probe devenv uses: bind 0.0.0.0 and ::1 with SO_REUSEADDR off.
+# A listening socket and a TIME_WAIT socket both fail this. Closing the
+# probe does not leave TIME_WAIT; only an accepted connection does.
+signals_port_bindable() {
+  local port="$1"
+  python3 - "$port" <<'PY'
+import socket, sys
+port = int(sys.argv[1])
+held = []
+
+def bind(family, addr):
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    try:
+        if family == socket.AF_INET6:
+            sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        sock.bind((addr, port))
+        sock.listen(1)
+    except OSError as exc:
+        sock.close()
+        if exc.errno == 98:  # EADDRINUSE
+            return False
+        return True
+    held.append(sock)
+    return True
+
+ok = bind(socket.AF_INET, "0.0.0.0") and bind(socket.AF_INET6, "::1")
+for sock in held:
+    sock.close()
+sys.exit(0 if ok else 1)
+PY
+}
+
+# Wait until every port can be bound the way devenv binds it, twice in a row.
+# tcp_fin_timeout is 60s, so a single "nothing is listening" check is too early.
+signals_wait_ports_quiet() {
+  local deadline=$((SECONDS + ${SIGNALS_PORT_QUIET_SECS:-90}))
+  local stable=0
+  local port bad
+  while (( SECONDS < deadline )); do
+    bad=""
+    for port in "$@"; do
+      if ! signals_port_bindable "$port"; then
+        bad="$bad $port"
+      fi
+    done
+    if [[ -z "$bad" ]]; then
+      stable=$((stable + 1))
+      if (( stable >= 2 )); then
+        return 0
+      fi
+    else
+      stable=0
+      echo "port-lattice: still not bindable:$bad"
+    fi
+    sleep 1
+  done
+  echo "ERROR: port-lattice: still not bindable after ${SIGNALS_PORT_QUIET_SECS:-90}s:$bad" >&2
+  for port in $bad; do
+    ss -tanp 2>/dev/null | awk -v p=":${port}" 'index($0, p) {print}' >&2 || true
+  done
+  return 1
+}
+
 # PID listening on TCP port (best-effort)
 signals_port_holder_pid() {
   local port="$1"

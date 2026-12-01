@@ -69,20 +69,13 @@ done < <(pgrep -f 'scripts/gpu_metrics_kudu_ingest.py' || true)
 # Host :9400 nvidia-smi shim — engine HardwareDriver samples nvidia-smi itself.
 reap_listen_port 9400
 
-# A stop that leaves the foundation listening is not a stop. Kudu master/
-# tserver, Postgres, Polaris, HS2.
-still=""
-for _ in $(seq 1 30); do
-  still=""
-  for port in 7051 7050 5455 8181 21050; do
-    ss -ltnH 2>/dev/null | grep -qE ":${port}[[:space:]]" && still="$still $port"
-  done
-  [[ -z "$still" ]] && break
-  sleep 1
-done
-if [[ -n "$still" ]]; then
-  echo "ERROR: systemd-foundation: still listening after stop:$still (Guru: #SL.00000030.NOTSTOPPED)" >&2
-  ss -ltnpH 2>/dev/null | grep -E ":(7051|7050|5455|8181|21050)[[:space:]]" >&2 || true
+# A stop that leaves a strict port unbindable is not a stop. Devenv will
+# refuse the next start while TIME_WAIT still holds the port.
+# shellcheck source=/dev/null
+. "$ROOT/scripts/signals_port_lattice.sh"
+# shellcheck disable=SC2046
+if ! signals_wait_ports_quiet $(signals_strict_ports); then
+  echo "ERROR: systemd-foundation: strict ports still not bindable (Guru: #SL.00000030.NOTSTOPPED)" >&2
   exit 1
 fi
-echo "systemd-foundation: foundation ports free; compose reaped"
+echo "systemd-foundation: foundation ports bindable; compose reaped"
