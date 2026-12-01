@@ -45,7 +45,7 @@ INSERT INTO catalog_tables (db_name, table_name, table_type, parameters) VALUES
   ('signals_dataproducts', 'zcfg_energy_tier0', 'KUDU',
    '{"kudu.table_name": "impala::signals_dataproducts.zcfg_energy_tier0", "kudu.master_addresses": "tinybox.dev.vista.zndx.org:7051", "signals.tier": "0", "signals.range_unit": "day", "signals.product": "zcfg.energy", "signals.prefix": "zcfg"}'),
   ('signals_dataproducts', 'zcfg_energy_tier1', 'ICEBERG',
-   '{"location": "s3a://signals-dataproducts/zcfg/iceberg/zcfg_energy_tier1", "table_type": "ICEBERG", "iceberg.catalog": "polaris", "signals.tier": "1", "signals.product": "zcfg.energy", "signals.prefix": "zcfg"}'),
+   '{"location": "s3a://signals-dataproducts/iceberg/signals_dataproducts/zcfg/zcfg_energy_tier1", "table_type": "ICEBERG", "iceberg.catalog": "polaris", "signals.tier": "1", "signals.product": "zcfg.energy", "signals.prefix": "zcfg"}'),
   ('signals_dataproducts', 'semantica_node_tier0', 'KUDU',
    '{"kudu.table_name": "impala::signals_dataproducts.semantica_node_tier0", "kudu.master_addresses": "tinybox.dev.vista.zndx.org:7051", "signals.tier": "0", "signals.product": "semantica.graph", "signals.settle": "iceberg"}'),
   ('signals_dataproducts', 'semantica_edge_tier0', 'KUDU',

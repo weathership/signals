@@ -133,7 +133,7 @@ def test_zcfg_energy_is_a_ranged_kudu_product() -> None:
     assert '{"epoch_hour", "ts_ns", "site", "kind"}, {"site"}, 2, true' in cc
     assert "zcfg_energy_tier0" in registry
     assert "zcfg_energy_tier1" in registry
-    assert "s3a://signals-dataproducts/zcfg/iceberg/zcfg_energy_tier1" in registry
+    assert "s3a://signals-dataproducts/iceberg/signals_dataproducts/zcfg/zcfg_energy_tier1" in registry
     assert "zcfg@$REALM" in kdc
 
 
