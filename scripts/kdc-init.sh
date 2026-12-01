@@ -183,6 +183,7 @@ fi
 # Idempotent extras. signals@ stays the Signals service principal.
 # zndx@ is the Semantica web login (password = primary). semantica@ is the
 # Semantica warehouse service principal (randkey + keytab, no password).
+# zcfg@ is the signals-hardware warehouse principal. Do not reuse signals@.
 kadmin_local() {
     KRB5_CONFIG="$KDC_DIR/krb5.conf" \
     KRB5_KDC_PROFILE="$KDC_DIR/kdc.conf" \
@@ -191,5 +192,8 @@ kadmin_local() {
 kadmin_local "add_principal -pw zndx zndx@$REALM" 2>/dev/null || true
 kadmin_local "add_principal -randkey semantica@$REALM" 2>/dev/null || true
 kadmin_local "ktadd -k $KDC_DIR/semantica.keytab semantica@$REALM"
+kadmin_local "add_principal -randkey zcfg@$REALM" 2>/dev/null || true
+kadmin_local "ktadd -k $KDC_DIR/zcfg.keytab zcfg@$REALM"
 echo "  Login:    zndx@$REALM (password: zndx)"
 echo "  Service:  semantica@$REALM → $KDC_DIR/semantica.keytab"
+echo "  Service:  zcfg@$REALM → $KDC_DIR/zcfg.keytab"

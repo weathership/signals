@@ -121,6 +121,22 @@ def test_fmp_kudu_is_plain_scalar_ths() -> None:
     assert "schema-apply" in shape.lower() or "impyla" in shape.lower()
 
 
+def test_zcfg_energy_is_a_ranged_kudu_product() -> None:
+    """signals-hardware energy readings use the zcfg prefix, not signals@."""
+    root = Path(__file__).resolve().parents[2]
+    cc = (root / "scripts" / "signals_kudu_create.cc").read_text(encoding="utf-8")
+    registry = (root / "config" / "platform" / "signal-registry.sql").read_text(
+        encoding="utf-8"
+    )
+    kdc = (root / "scripts" / "kdc-init.sh").read_text(encoding="utf-8")
+    assert "zcfg_energy_tier0" in cc
+    assert '{"epoch_hour", "ts_ns", "site", "kind"}, {"site"}, 2, true' in cc
+    assert "zcfg_energy_tier0" in registry
+    assert "zcfg_energy_tier1" in registry
+    assert "s3a://signals-dataproducts/zcfg/iceberg/zcfg_energy_tier1" in registry
+    assert "zcfg@$REALM" in kdc
+
+
 def test_semantica_kudu_is_current_state_not_a_series() -> None:
     """Semantica heavy tables are C++ Kudu, hashed on graph_id, not HS2 DDL."""
     root = Path(__file__).resolve().parents[2]

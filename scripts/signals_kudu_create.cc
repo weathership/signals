@@ -264,6 +264,19 @@ void BuildSemanticaChunkTier0(KuduSchemaBuilder* b) {
   Col(b, "removed", KuduColumnSchema::INT8, false, Enc::RLE);
 }
 
+void BuildZcfgEnergyTier0(KuduSchemaBuilder* b) {
+  Col(b, "epoch_hour", KuduColumnSchema::INT32, true, Enc::RLE);
+  Col(b, "ts_ns", KuduColumnSchema::INT64, true, Enc::BIT_SHUFFLE);
+  Col(b, "site", KuduColumnSchema::STRING, true, Enc::DICT_ENCODING);
+  Col(b, "kind", KuduColumnSchema::STRING, true, Enc::DICT_ENCODING);
+  Col(b, "utility", KuduColumnSchema::STRING, false, Enc::DICT_ENCODING);
+  Col(b, "market", KuduColumnSchema::STRING, false, Enc::DICT_ENCODING);
+  Col(b, "amount", KuduColumnSchema::DOUBLE, false, Enc::BIT_SHUFFLE);
+  Col(b, "unit", KuduColumnSchema::STRING, false, Enc::DICT_ENCODING);
+  Col(b, "source_url", KuduColumnSchema::STRING, false, Enc::PLAIN_ENCODING);
+  Col(b, "detail", KuduColumnSchema::STRING, false, Enc::PLAIN_ENCODING);
+}
+
 void BuildFmpEodTier0(KuduSchemaBuilder* b) {
   Col(b, "epoch_hour", KuduColumnSchema::INT32, true, Enc::RLE);
   Col(b, "ts_ns", KuduColumnSchema::INT64, true, Enc::BIT_SHUFFLE);
@@ -312,6 +325,8 @@ const std::vector<TableSpec>& Specs() {
        {"epoch_hour", "ts_ns", "symbol"}, {"symbol"}, 2, true},
       {"fmp_eod_tier0", BuildFmpEodTier0,
        {"epoch_hour", "ts_ns", "symbol"}, {"symbol"}, 2, true},
+      {"zcfg_energy_tier0", BuildZcfgEnergyTier0,
+       {"epoch_hour", "ts_ns", "site", "kind"}, {"site"}, 2, true},
       {"semantica_node_tier0", BuildSemanticaNodeTier0,
        {"graph_id", "node_id"}, {"graph_id"}, 4, false},
       {"semantica_edge_tier0", BuildSemanticaEdgeTier0,

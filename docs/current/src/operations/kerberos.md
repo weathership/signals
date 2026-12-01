@@ -73,6 +73,7 @@ echo '127.0.0.1 tinybox.dev.vista.zndx.org' | sudo tee -a /etc/hosts
 | `signals/admin@DEV.VISTA.ZNDX.ORG` | Admin (optional) | Password: `signals` |
 | `zndx@DEV.VISTA.ZNDX.ORG` | User principal. Semantica web login; the username is `zndx` | Password: `zndx` |
 | `semantica@DEV.VISTA.ZNDX.ORG` | Service principal for the Semantica warehouse FDW | `.devenv/kdc/semantica.keytab` (randkey) |
+| `zcfg@DEV.VISTA.ZNDX.ORG` | Service principal for the signals-hardware warehouse FDW | `.devenv/kdc/zcfg.keytab` (randkey) |
 
 ### End-to-end identity (impala_fdw)
 
