@@ -264,6 +264,25 @@ void BuildSemanticaChunkTier0(KuduSchemaBuilder* b) {
   Col(b, "removed", KuduColumnSchema::INT8, false, Enc::RLE);
 }
 
+void BuildHardwareInventoryTier0(KuduSchemaBuilder* b) {
+  Col(b, "epoch_hour", KuduColumnSchema::INT32, true, Enc::RLE);
+  Col(b, "ts_ns", KuduColumnSchema::INT64, true, Enc::BIT_SHUFFLE);
+  Col(b, "vendor", KuduColumnSchema::STRING, true, Enc::DICT_ENCODING);
+  Col(b, "sku", KuduColumnSchema::STRING, true, Enc::DICT_ENCODING);
+  Col(b, "vendor_name", KuduColumnSchema::STRING, false, Enc::DICT_ENCODING);
+  Col(b, "name", KuduColumnSchema::STRING, false, Enc::PLAIN_ENCODING);
+  Col(b, "kind", KuduColumnSchema::STRING, false, Enc::DICT_ENCODING);
+  Col(b, "source", KuduColumnSchema::STRING, false, Enc::PLAIN_ENCODING);
+  Col(b, "physical", KuduColumnSchema::STRING, false, Enc::PLAIN_ENCODING);
+  Col(b, "supply_w", KuduColumnSchema::INT32, false, Enc::BIT_SHUFFLE);
+  Col(b, "rack_u", KuduColumnSchema::INT32, false, Enc::RLE);
+  Col(b, "bays", KuduColumnSchema::INT32, false, Enc::RLE);
+  Col(b, "cores", KuduColumnSchema::STRING, false, Enc::PLAIN_ENCODING);
+  Col(b, "cpus", KuduColumnSchema::STRING, false, Enc::PLAIN_ENCODING);
+  Col(b, "complete", KuduColumnSchema::INT32, false, Enc::RLE);
+  Col(b, "hidden", KuduColumnSchema::INT32, false, Enc::RLE);
+}
+
 void BuildZcfgEnergyTier0(KuduSchemaBuilder* b) {
   Col(b, "epoch_hour", KuduColumnSchema::INT32, true, Enc::RLE);
   Col(b, "ts_ns", KuduColumnSchema::INT64, true, Enc::BIT_SHUFFLE);
@@ -327,6 +346,8 @@ const std::vector<TableSpec>& Specs() {
        {"epoch_hour", "ts_ns", "symbol"}, {"symbol"}, 2, true},
       {"zcfg_energy_tier0", BuildZcfgEnergyTier0,
        {"epoch_hour", "ts_ns", "site", "kind"}, {"site"}, 2, true},
+      {"hardware_inventory_tier0", BuildHardwareInventoryTier0,
+       {"epoch_hour", "ts_ns", "vendor", "sku"}, {"vendor"}, 2, true},
       {"semantica_node_tier0", BuildSemanticaNodeTier0,
        {"graph_id", "node_id"}, {"graph_id"}, 4, false},
       {"semantica_edge_tier0", BuildSemanticaEdgeTier0,
