@@ -306,12 +306,14 @@
       "dashboard_http": "http://127.0.0.1:9891",
       "license": "Apache-2.0",
       "path_hint": "~/local/src/wxs/signals-hardware",
+      "unit": "signals-hardware.service",
       "after": [
         "signals-ready.service"
       ],
       "notes": [
         "Published signals-engine consumer. zndx.engine.v1.Engine on :50951 with server reflection.",
-        "Lifecycle is devenv up in the product tree (config HTTP :9891, engine :50951). No systemd sample yet.",
+        "Unit Exec*: scripts/systemd_{start,stop}.sh. PartOf/WantedBy signals.target. After=signals-ready.service.",
+        "devenv up starts the config page :9891, the engine, Valhalla :8002, GeoServer :8600, and Martin :3700.",
         "Does not bind signals Postgres :5455 or RustFS :9010. Application PostGIS is devenv :5600 database signals_hardware.",
         "Warehouse products use the Signals Kudu, Iceberg, and Impala path. Status.endpoints is empty: this engine does not host a model."
       ],
