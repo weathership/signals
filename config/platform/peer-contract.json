@@ -98,7 +98,8 @@
     "5566": "synth",
     "5577": "metabase engine DB (not ASL2 signals)",
     "5588": "semantica admin DB (heavy tables are warehouse Kudu tier0 via impala_fdw)",
-    "5599": "optagent"
+    "5599": "optagent",
+    "5600": "signals-hardware"
   },
   "engine_grpc_lattice": {
     "gaius": 50051,
@@ -109,6 +110,7 @@
     "hermes": 50651,
     "semantica": 50751,
     "optagent": 50851,
+    "signals-hardware": 50951,
     "service": "zndx.engine.v1.Engine",
     "proto": "components/signals-protocol/proto/zndx/engine/v1/engine.proto",
     "server_reflection": {
@@ -292,6 +294,26 @@
         "Unit Exec*: optagent scripts/systemd_{start,stop}.sh. PartOf/WantedBy signals.target.",
         "Does not bind signals :5455 or RustFS :9010. Sample mode reads a signals-snapshot pointer.",
         "Status.endpoints is empty: this engine does not host a model."
+      ],
+      "architecture_class": "core_federated_engine"
+    },
+    {
+      "id": "signals-hardware",
+      "capability_hint": "hardware-configuration",
+      "project_status": "signals-hardware",
+      "grpc_port": 50951,
+      "pg_port": 5600,
+      "dashboard_http": "http://127.0.0.1:9891",
+      "license": "Apache-2.0",
+      "path_hint": "~/local/src/wxs/signals-hardware",
+      "after": [
+        "signals-ready.service"
+      ],
+      "notes": [
+        "Published signals-engine consumer. zndx.engine.v1.Engine on :50951 with server reflection.",
+        "Lifecycle is devenv up in the product tree (config HTTP :9891, engine :50951). No systemd sample yet.",
+        "Does not bind signals Postgres :5455 or RustFS :9010. Application PostGIS is devenv :5600 database signals_hardware.",
+        "Warehouse products use the Signals Kudu, Iceberg, and Impala path. Status.endpoints is empty: this engine does not host a model."
       ],
       "architecture_class": "core_federated_engine"
     },
