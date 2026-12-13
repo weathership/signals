@@ -96,6 +96,16 @@ if [[ -e "$WANTS/hermes.service" ]]; then
   fi
 fi
 
+# Semantica product HTTP is part of that peer's full stack.
+if [[ -e "$WANTS/semantica.service" ]]; then
+  if curl -sf -m 3 http://127.0.0.1:8070/health 2>/dev/null | grep -q '"status"'; then
+    info "OK   semantica-http :8070"
+  else
+    info "FAIL semantica-http :8070/health not ready"
+    failed=1
+  fi
+fi
+
 # Gaius product UI is part of that peer's full stack.
 if [[ -e "$WANTS/gaius.service" ]]; then
   if ss -ltnH 2>/dev/null | grep -qE ':9890[[:space:]]'; then

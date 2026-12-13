@@ -73,7 +73,8 @@ multi-user.target
         ├── gaius.service
         ├── hermes.service           # agent peer :50651 + dashboard :9119
         ├── synth.service
-        └── metabase.service         # EXTERNAL AGPL tree — not vendored here
+        ├── metabase.service         # EXTERNAL AGPL tree — not vendored here
+        └── semantica.service        # MIT product tree — HTTP :8070 + Engine :50751
 ```
 
 Stopping `signals.target` does **not** stop RKE2. Starting the target
