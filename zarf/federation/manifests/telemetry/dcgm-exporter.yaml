@@ -111,7 +111,7 @@ spec:
               mountPath: /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1
               readOnly: true
             - name: libnvidia-ml-ver
-              mountPath: /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.570.148.08
+              mountPath: /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.580.178.04
               readOnly: true
           livenessProbe:
             httpGet:
@@ -144,7 +144,7 @@ spec:
             type: File
         - name: libnvidia-ml-ver
           hostPath:
-            path: /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.570.148.08
+            path: /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.580.178.04
             type: File
 ---
 apiVersion: v1
