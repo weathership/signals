@@ -4,6 +4,7 @@
 #   cybersec / cyberphy … 5438
 #   gaius ………………… 5444
 #   signals ……………… 5455   ← this tree
+#   foundry ……………… 5477
 #   atelier ……………… 5533
 #   aegir ………………… 5555
 #   synth ………………… 5566
@@ -23,6 +24,7 @@ Lab Postgres loopback lattice (do not collide):
   5438  cybersec / cyberphy
   5444  gaius
   5455  signals  (this project)
+  5477  foundry
   5533  atelier
   5555  aegir
   5566  synth
