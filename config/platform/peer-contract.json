@@ -368,7 +368,7 @@
         "Status.project=foundry. Status.surfaces kind=primary is the site, never a loopback URL.",
         "The engine Announces to the Signals hub (SIGNALS_ENGINE_TARGET, default :50551) the way Metabase does.",
         "Unit Exec*: helix-foundry scripts/systemd_{start,stop}.sh. PartOf/WantedBy signals.target.",
-        "Start brings up docker compose (the site and the API) and the lattice engine.",
+        "Start ensures the helix-foundry RustFS bucket and the helix_foundry database on Signals Postgres, then the lattice engine. It does not run Compose and does not start the API.",
         "Opt-in: just install-systemd --peers foundry --enable; start signals.target.",
         "Status.endpoints carries the product capability ontology and no hosted model."
       ],

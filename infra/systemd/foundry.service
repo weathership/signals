@@ -1,5 +1,5 @@
 [Unit]
-Description=Helix Foundry lattice peer (site, API, and zndx.engine.v1.Engine)
+Description=Helix Foundry lattice peer (zndx.engine.v1.Engine on :51051)
 Documentation=file:///home/rch/local/src/oss/helix-foundry/engine/README.md
 Documentation=file:///home/rch/local/src/wxs/signals/infra/systemd/README.md
 PartOf=signals.target

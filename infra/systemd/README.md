@@ -17,8 +17,8 @@ RemainAfterExit oneshots have no `Restart=` and will otherwise stay failed.
 
 Sample units for lab hosts that bring **Signals foundation** up with optional
 federated peer engines (Ægir, Atelier, Gaius, Synth, Foundry) and **external** engines
-(e.g. AGPL Metabase) under one group target. Foundry's unit starts its compose
-stack and `zndx.engine.v1.Engine` on `:51051`.
+(e.g. AGPL Metabase) under one group target. Foundry's unit ensures its
+namespace on Signals RustFS and Postgres, then `zndx.engine.v1.Engine` on `:51051`.
 
 ## Host requirements
 
