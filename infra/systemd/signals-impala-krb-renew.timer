@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh Impala and Signals Kerberos tickets every 8 hours
+Documentation=file:///home/rch/local/src/wxs/signals/docs/scratch/2026-12-21/031800_impala-krb-timer.md
+
+[Timer]
+OnCalendar=*-*-* 00,08,16:20:00 UTC
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

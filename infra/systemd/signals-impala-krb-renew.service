@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh the Impala and Signals Kerberos ticket caches
+Documentation=file:///home/rch/local/src/wxs/signals/docs/scratch/2026-12-21/031800_impala-krb-timer.md
+
+[Service]
+Type=oneshot
+Environment=PATH=/home/rch/local/src/wxs/signals/.devenv/profile/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/home/rch/local/src/wxs/signals/scripts/impala_krb_renew.sh
+ExecStart=/usr/bin/env bash -c '. /home/rch/local/src/wxs/signals/scripts/signals_kerberos.sh && signals_krb_kinit /home/rch/local/src/wxs/signals'
