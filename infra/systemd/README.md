@@ -16,8 +16,9 @@ re-kicks `signals.target` (live members stay) when refresh is not active —
 RemainAfterExit oneshots have no `Restart=` and will otherwise stay failed.
 
 Sample units for lab hosts that bring **Signals foundation** up with optional
-federated peer engines (Ægir, Atelier, Gaius, Synth) and **external** engines
-(e.g. AGPL Metabase) under one group target.
+federated peer engines (Ægir, Atelier, Gaius, Synth, Foundry) and **external** engines
+(e.g. AGPL Metabase) under one group target. Foundry's unit starts its compose
+stack and `zndx.engine.v1.Engine` on `:51051`.
 
 ## Host requirements
 

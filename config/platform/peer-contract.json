@@ -111,6 +111,7 @@
     "semantica": 50751,
     "optagent": 50851,
     "signals-hardware": 50951,
+    "foundry": 51051,
     "service": "zndx.engine.v1.Engine",
     "proto": "components/signals-protocol/proto/zndx/engine/v1/engine.proto",
     "server_reflection": {
@@ -348,6 +349,30 @@
         "Vendoring Metabase into signals would create a license conflict — do not"
       ],
       "architecture_class": "license_external_isolated"
+    },
+    {
+      "id": "foundry",
+      "capability": "ontology",
+      "project_status": "foundry",
+      "grpc_port": 51051,
+      "dashboard_http": "http://127.0.0.1:3000",
+      "license": "Apache-2.0",
+      "external": false,
+      "path_hint": "~/local/src/oss/helix-foundry",
+      "unit": "foundry.service",
+      "after": [
+        "signals-ready.service"
+      ],
+      "notes": [
+        "Helix Foundry lattice peer. zndx.engine.v1.Engine on :51051 with server reflection.",
+        "Status.project=foundry. Status.surfaces kind=primary is the site, never a loopback URL.",
+        "The engine Announces to the Signals hub (SIGNALS_ENGINE_TARGET, default :50551) the way Metabase does.",
+        "Unit Exec*: helix-foundry scripts/systemd_{start,stop}.sh. PartOf/WantedBy signals.target.",
+        "Start brings up docker compose (the site and the API) and the lattice engine.",
+        "Opt-in: just install-systemd --peers foundry --enable; start signals.target.",
+        "Status.endpoints carries the product capability ontology and no hosted model."
+      ],
+      "architecture_class": "core_federated_engine"
     }
   ],
   "systemd": {
@@ -355,7 +380,7 @@
     "foundation": "signals.service",
     "ready_oneshot": "signals-ready.service",
     "samples": "infra/systemd/",
-    "install_hint": "just install-systemd --enable --start; peers: just install-systemd --peers gaius,aegir,atelier,hermes,metabase --enable; one-command group: systemctl start signals.target (bare 'signals' is foundation only)",
+    "install_hint": "just install-systemd --enable --start; peers: just install-systemd --peers gaius,aegir,atelier,hermes,metabase,foundry --enable; one-command group: systemctl start signals.target (bare 'signals' is foundation only)",
     "docs": {
       "systemd_readme": "infra/systemd/README.md",
       "peer_integration": "docs/current/src/operations/peer-integration.md",
