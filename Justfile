@@ -391,6 +391,16 @@ signal-settle *ARGS:
     "$PY" scripts/signal_settle.py --backfill 2 {{ARGS}}
     "$PY" scripts/signal_settle.py --drop-days
 
+# Settle closed service log segments → Iceberg Parquet service_log_tier1.
+# Same interpreter as signal-settle (pyiceberg, pyarrow, boto3). Does not
+# uv-sync. Live files (glog symlink targets, today's logback file, devenv
+# stdout) stay on the host.
+service-log-settle *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    PY="${SIGNAL_SETTLE_PY:-$HOME/local/src/zndx/gaius/.devenv/state/venv/bin/python}"
+    "$PY" scripts/service_log_settle.py {{ARGS}}
+
 # Assert devenv process graph includes Kudu/Impala (not a partial up).
 process-assert:
     bash scripts/devenv_process_assert.sh

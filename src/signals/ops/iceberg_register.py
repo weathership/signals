@@ -35,6 +35,9 @@ logger = logging.getLogger("signals.ops.iceberg_register")
 
 NAMESPACE = "signals_dataproducts"
 TIER1_TABLES = ("tx_tier1", "details_tier1", "hx_exchange_tier1", "hx_reasoning_tier1")
+# Observability product. Not a Kudu twin: closed log segments settle straight
+# to this table. Guru: #SL.00000031.LOGSHIP
+SERVICE_LOG_TABLE = "service_log_tier1"
 
 _TABLE_PROPERTIES = {
     "signals.tier": "1",
@@ -109,18 +112,25 @@ def _nested_field(fid: int, name: str, ftype: Any, required: bool, doc: str):
 
 
 def _identity_spec(schema: "Schema", column: str) -> "PartitionSpec":
+    return _identity_spec_columns(schema, (column,))
+
+
+def _identity_spec_columns(schema: "Schema", columns: tuple[str, ...]) -> "PartitionSpec":
     from pyiceberg.partitioning import PartitionField, PartitionSpec
     from pyiceberg.transforms import IdentityTransform
 
-    source = schema.find_field(column)
-    return PartitionSpec(
-        PartitionField(
-            source_id=source.field_id,
-            field_id=1000,
-            transform=IdentityTransform(),
-            name=column,
+    fields = []
+    for i, column in enumerate(columns):
+        source = schema.find_field(column)
+        fields.append(
+            PartitionField(
+                source_id=source.field_id,
+                field_id=1000 + i,
+                transform=IdentityTransform(),
+                name=column,
+            )
         )
-    )
+    return PartitionSpec(*fields)
 
 
 def tier1_schema(table: str) -> "Schema":
@@ -184,6 +194,32 @@ def tier1_partition_column(table: str) -> str:
     return "e" if table == "details_tier1" else "product_id"
 
 
+def service_log_schema() -> "Schema":
+    """One row per log line. epoch_hour is the settle grain; service is the writer."""
+    return _schema(
+        [
+            ("epoch_hour", "int", True, "UTC hour of the line"),
+            ("service", "string", True, "writer: impalad, atlas, polaris, …"),
+            ("severity", "string", True, "INFO|WARNING|ERROR|FATAL"),
+            ("ts_ns", "long", True, "event time, ns, UTC"),
+            ("site", "string", False, "file:line or logger"),
+            ("query_id", "string", False, "Impala query id when the line carries one"),
+            ("message", "string", True, "line text; stack continuations stay on the line"),
+            ("segment_id", "string", True, "service/filename#epoch_hour — idempotency key"),
+        ]
+    )
+
+
+def service_log_partition_columns() -> tuple[str, ...]:
+    """One data file is one hour of one service, so both identities prune.
+
+    The hx/tx tables partition on the entity only, because many writers share
+    the current hour. A log segment is already split to a single hour before
+    it is registered, and readers filter on that hour the way ``signal`` does.
+    """
+    return ("epoch_hour", "service")
+
+
 def create_tier1_table(catalog: "Catalog", table: str) -> "Table":
     """Idempotent create of one tier1 table in the Polaris catalog."""
     from pyiceberg.exceptions import NoSuchTableError, TableAlreadyExistsError
@@ -214,3 +250,34 @@ def register_tier1_tables(catalog: "Catalog | None" = None) -> list[str]:
         create_tier1_table(cat, table)
         out.append(f"{NAMESPACE}.{table}")
     return out
+
+
+def register_service_log_table(catalog: "Catalog | None" = None) -> str:
+    """Idempotent Polaris create of service_log_tier1. Returns the identifier.
+
+    Parquet + zstd, same properties as the other tier1 tables. Impala Iceberg
+    DDL is not used (#SL.00000027.SCHEMA2).
+    """
+    from pyiceberg.exceptions import NoSuchTableError, TableAlreadyExistsError
+
+    cat = catalog or load_polaris_catalog()
+    table_id = f"{NAMESPACE}.{SERVICE_LOG_TABLE}"
+    try:
+        cat.load_table(table_id)
+        return table_id
+    except NoSuchTableError:
+        pass
+    schema = service_log_schema()
+    props = dict(_TABLE_PROPERTIES)
+    props["signals.product"] = "signals.observability.service_log"
+    logger.info("Creating Polaris Iceberg table %s", table_id)
+    try:
+        cat.create_table(
+            identifier=table_id,
+            schema=schema,
+            partition_spec=_identity_spec_columns(schema, service_log_partition_columns()),
+            properties=props,
+        )
+    except TableAlreadyExistsError:
+        pass
+    return table_id

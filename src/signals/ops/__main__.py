@@ -178,7 +178,10 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(brief.read_text(encoding="utf-8"))
         return 0
     if ns.cmd == "schema-apply":
-        from signals.ops.iceberg_register import register_tier1_tables
+        from signals.ops.iceberg_register import (
+            register_service_log_table,
+            register_tier1_tables,
+        )
         from signals.ops.warehouse import SCHEMA_SQL, ImpalaWarehouse
 
         wh = ImpalaWarehouse()
@@ -187,6 +190,7 @@ def main(argv: list[str] | None = None) -> int:
             wh.apply_schema(SCHEMA_SQL[0])
             for ident in register_tier1_tables():
                 print(f"tier1 {ident}")
+            print(f"tier1 {register_service_log_table()}")
             wh.apply_schema(SCHEMA_SQL[1])
             # Self-contained products (nautilus-kudu.sql, …): tier0 + their own views.
             for extra in SCHEMA_SQL[2:]:

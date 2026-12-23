@@ -66,6 +66,17 @@
       "agent_focus": "Shapes graph: aspects are NodeShapes, not products. Quality = every product_specs.requires id exists in aspects[]. Lineage = signals-protocol pin. Delta = added/removed shapes. Nominal = A intersect P is empty."
     },
     {
+      "id": "signals.observability.service_log",
+      "peer": "signals",
+      "title": "Service log",
+      "kind": "observability",
+      "leaf": "root.platform",
+      "spec_id": "signals.spec.warehouse_product",
+      "table_identifier": "signals_dataproducts.service_log_tier1",
+      "data_uri": "s3://signals-dataproducts/iceberg/signals_dataproducts/service_log_tier1",
+      "agent_focus": "Closed service log segments settled to service_log_tier1 (Parquet zstd on RustFS). Quality = Impala count for a segment_id matches the lines shipped. Lineage = service, source filename, epoch_hour. Delta = new closed segments since the last settle. Nominal = the open file is still local and every verified segment has left the host. Live stdout of a running process is not a segment."
+    },
+    {
       "id": "signals.metaflow.snapshots",
       "peer": "signals",
       "title": "Metaflow run snapshots",
