@@ -4,6 +4,7 @@
 # Full-stack, portable, fail-closed. Every service is backed up the same way
 # every time:
 #   • Postgres SoRs (Atlas/signals, Ranger, catalog, polaris if present) → pg_dump
+#   • That same devenv instance (every user database) → RustFS signals-backup
 #   • Kudu tables → logical Parquet via Impala + DataFusion (signals-df)
 #   • rustfs / flink data dirs under SIGNALS_DATA_ROOT → sibling tars
 #   • DataFusion verifies the logical plane before success
@@ -188,6 +189,22 @@ else
     ok "postgres roles (roles.sql)"
   else
     fail "postgres: pg_dumpall --roles-only failed or empty"
+  fi
+fi
+
+# The stamp above is the operational restore. The disaster copy is the same
+# devenv instance in RustFS, including user databases this stamp does not
+# restore (metaflow, airflow, helix_foundry). Reuses the -Fc dumps just
+# written. Nothing else has been recorded yet, so an empty ERRORS list means
+# the postgres section succeeded. A later service failure does not remove
+# objects this publish already wrote.
+if [ ${#ERRORS[@]} -eq 0 ]; then
+  echo "  publish devenv postgres → RustFS signals-backup"
+  if PGHOST="$PGHOST" PGUSER="$PGUSER" \
+      bash "$ROOT/scripts/devenv_postgres_rustfs.sh" --from "$OUT/postgres" --project signals; then
+    ok "devenv postgres published to RustFS (projects/signals/postgres/)"
+  else
+    fail "postgres: RustFS publish failed (s3://signals-backup/projects/signals/postgres/)"
   fi
 fi
 

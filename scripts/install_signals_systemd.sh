@@ -69,12 +69,21 @@ for u in "${UNITS[@]}"; do
   sudo install -m 644 "$UNIT_DIR/$u" "$DEST/$u"
 done
 
+# Devenv Postgres → RustFS. Not a signals.target member: the timer fires at
+# 03:00 UTC whether or not the group was restarted. The service has no [Install].
+POSTGRES_UNITS=(signals-devenv-postgres-rustfs.service signals-devenv-postgres-rustfs.timer)
+info "installing postgres rustfs publish: ${POSTGRES_UNITS[*]}"
+for u in "${POSTGRES_UNITS[@]}"; do
+  sudo install -m 644 "$UNIT_DIR/$u" "$DEST/$u"
+done
+
 sudo systemctl daemon-reload
 info "daemon-reload OK"
 
 if [[ "$DO_ENABLE" == "1" ]]; then
   sudo systemctl enable "${UNITS[@]}"
-  info "enabled: ${UNITS[*]}"
+  sudo systemctl enable signals-devenv-postgres-rustfs.timer
+  info "enabled: ${UNITS[*]} signals-devenv-postgres-rustfs.timer"
 fi
 
 if [[ "$DO_START" == "1" ]]; then

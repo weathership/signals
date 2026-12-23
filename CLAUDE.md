@@ -301,7 +301,7 @@ Started together by `devenv up` (process-compose). Impala processes are `lib.mkI
 Product edge identity: Cloudflare Zero Trust + Okta/GitHub (see Gaius); authz via Atlas → Ranger.
 Multi-modal agent UIs (synth WebRTC / omni) assume ZT + HTTPS — `architecture/identity-and-access.md`.
 
-**Backup/restore:** one portable all-services path (`just backup` / `just restore`). Kudu via DataFusion Parquet only.
+**Backup/restore:** one portable all-services path (`just backup` / `just restore`). Kudu via DataFusion Parquet only. Devenv Postgres logical dumps also publish to RustFS `s3://signals-backup/projects/<project-id>/postgres/<UTC-stamp>/` (`just backup-postgres`; peers use the same prefix). The live `.devenv/state/postgres` directory is not the disaster copy.
 
 ```bash
 just bootstrap                          # KDC keytabs + kinit + .env FQDN (required once)

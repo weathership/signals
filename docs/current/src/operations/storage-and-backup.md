@@ -67,6 +67,48 @@ $SIGNALS_BACKUP_DIR/<UTC-stamp>/
 
 Failed runs leave `FAILED` and `status=failed` — **`just restore` refuses them**.
 
+## Devenv Postgres in RustFS
+
+The live cluster directory is `.devenv/state/postgres`. That tree is
+regenerable local state. The disaster copy is a logical dump in the shared
+lab bucket, on the RustFS volume the host backup ships first:
+
+```text
+s3://signals-backup/projects/<project-id>/postgres/<UTC-stamp>/
+  <db>.dump          pg_dump -Fc --no-owner --no-acl
+  roles.sql          pg_dumpall --roles-only --no-role-passwords
+  MANIFEST.json
+  SHA256SUMS
+s3://signals-backup/projects/<project-id>/postgres/LATEST
+```
+
+Endpoint is the contract value `http://127.0.0.1:9010` (`devenv_postgres_backup`
+in `config/platform/peer-contract.json`). The publisher refuses any other
+target. `roles.sql` has no password hashes. Passwords come back from the
+project secret store.
+
+Signals publishes every user database on `:5455` (not the `postgres`
+maintenance database). `signals`, `ranger`, and `signals_catalog` are
+required. `polaris`, `metaflow`, `airflow`, and `helix_foundry` are included
+when they exist. `helix_foundry` lives on this instance, so it rides the
+signals dump. A peer does not publish it again.
+
+```bash
+just backup-postgres                         # signals, all user databases
+just backup                                  # full portable stamp, then the same publish
+just restore-postgres-rustfs                 # pg_restore LATEST into the local cluster
+just restore-postgres-rustfs <UTC-stamp>
+```
+
+`scripts/devenv_postgres_rustfs.sh --project <id>` is the peer entry. The
+peer uses its own `pg_port` or `engine_pg_port` from the contract and is a
+client of `:9010`. It does not bind that port. Fourteen daily stamps are
+kept. `LATEST` is updated only after every object is uploaded and sized.
+
+`signals-devenv-postgres-rustfs.timer` runs the signals publish at 03:00 UTC.
+It does not catch up a missed night. The host filesystem backup reads this
+volume later the same morning, so the fresh dump is what a lost disk returns.
+
 ## Requirements
 
 | Command | Needs |

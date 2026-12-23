@@ -613,7 +613,10 @@ Elevated **CI** gate — not part of `signals-ready` (critical plane only).
 1. Own lattice Postgres + gRPC ports (document in `peer-contract.json`).  
 2. Vendor `signals-protocol`; implement `zndx.engine.v1.Engine/Status` (+ OIP path).  
 3. Peer-tree `scripts/systemd_{start,stop}.sh`; unit points at them.  
-4. `After=signals-ready.service`; never bind `:5455` / `:9010`.  
+4. `After=signals-ready.service`; never bind `:5455` / `:9010`.
+   If this project has `pg_port` or `engine_pg_port`, publish its devenv
+   Postgres to `s3://signals-backup/projects/<id>/postgres/<UTC-stamp>/`
+   (`devenv_postgres_backup` in the contract). Client of `:9010` only.  
 5. Start blocks until **lattice** Status (and product health if required).  
 6. Platform Metaflow / CE / YK when joining production federation.  
 7. If license ≠ ASL2 → external tree only (Metabase pattern).  

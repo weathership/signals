@@ -262,6 +262,19 @@ backup *ARGS:
 restore STAMP *ARGS:
     bash scripts/restore-stack.sh {{STAMP}} {{ARGS}}
 
+# Devenv Postgres → shared RustFS bucket signals-backup.
+# Layout: s3://signals-backup/projects/<project-id>/postgres/<UTC-stamp>/
+# Signals publishes project id "signals". Peers pass --project <id>.
+# Does not replace `just backup`. The 03:00 UTC timer runs this.
+backup-postgres *ARGS:
+    bash scripts/devenv_postgres_rustfs.sh {{ARGS}}
+
+# Pull a published devenv Postgres stamp from RustFS and pg_restore it.
+#   just restore-postgres-rustfs                 # LATEST
+#   just restore-postgres-rustfs 20261223T030000Z
+restore-postgres-rustfs *ARGS:
+    bash scripts/devenv_postgres_rustfs.sh --apply {{ARGS}}
+
 # DataFusion CLI for the logical plane (also auto-built by just backup)
 signals-df-build:
     cargo build -p signals-df --release

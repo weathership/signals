@@ -1,0 +1,15 @@
+[Unit]
+Description=Publish signals devenv Postgres into RustFS before the host backup
+Documentation=file:///home/rch/local/src/wxs/signals/docs/current/src/operations/storage-and-backup.md
+
+[Timer]
+# 03:00 UTC. The host filesystem backup reads the RustFS volume from 03:30 UTC.
+# Persistent=false: a missed night is not caught up during the work day, and
+# enable does not fire a run immediately.
+OnCalendar=*-*-* 03:00:00 UTC
+RandomizedDelaySec=2min
+Persistent=false
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

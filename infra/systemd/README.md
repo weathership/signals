@@ -202,6 +202,14 @@ For personal machines without linger, copy the same files to
 loginctl enable-linger "$USER"
 ```
 
+## Devenv Postgres → RustFS
+
+`signals-devenv-postgres-rustfs.timer` publishes the signals devenv cluster
+to `s3://signals-backup/projects/signals/postgres/` at 03:00 UTC. It is not a
+member of `signals.target`. `just install-systemd` copies the unit and the
+timer; `--enable` enables the timer. Peers publish their own project id with
+`scripts/devenv_postgres_rustfs.sh --project <id>`.
+
 ## Contract file
 
 Machine-readable endpoints + peer lattice:

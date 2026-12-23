@@ -375,6 +375,21 @@
       "architecture_class": "core_federated_engine"
     }
   ],
+  "devenv_postgres_backup": {
+    "bucket": "signals-backup",
+    "endpoint": "http://127.0.0.1:9010",
+    "owner": "signals",
+    "key_prefix": "projects/{project_id}/postgres/{stamp}/",
+    "latest_key": "projects/{project_id}/postgres/LATEST",
+    "format": "pg_dump -Fc --no-owner --no-acl",
+    "roles": "pg_dumpall --roles-only --no-role-passwords",
+    "keep_daily": 14,
+    "required_databases": {
+      "signals": ["signals", "ranger", "signals_catalog"]
+    },
+    "schedule": "03:00 UTC daily, before the host filesystem backup reads the RustFS volume",
+    "note": "Each peer with pg_port or engine_pg_port publishes that devenv instance here as a client of RustFS :9010. Do not bind :9010. A database that lives on another project's postgres is included in that project's dump (helix_foundry is on signals :5455). The live data directory under .devenv/state/postgres is not the disaster copy. A fresh host restores the RustFS volume, then pg_restore from this prefix. Role password hashes are omitted; passwords come back from the project secret store."
+  },
   "systemd": {
     "target": "signals.target",
     "foundation": "signals.service",

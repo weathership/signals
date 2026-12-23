@@ -6,7 +6,8 @@
 #     kudu/       — Kudu master + tserver data/wal/logs
 #     rustfs/     — object store (sibling of kudu; S3/Iceberg warm path)
 #     flink/      — Flink checkpoints / savepoints (when enabled)
-#     backups/    — just backup output (portable Atlas/Ranger/PG dumps)
+#     backups/    — just backup stamps, plus devenv-postgres/ working copies
+#                   (disaster copy of those dumps is RustFS signals-backup)
 #
 # Override: SIGNALS_DATA_ROOT in .env or the environment.
 # Fallback: $PWD/.devenv/signals-data when the preferred root is missing/unwritable.

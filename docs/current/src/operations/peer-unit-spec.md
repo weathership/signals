@@ -53,6 +53,11 @@ Must:
   [ ] **Restart = full stop then full start** (orphans / multi-listener =
       error → remediate)
   [ ] No bind on signals :5455 or RustFS :9010
+  [ ] If this project has pg_port or engine_pg_port: publish devenv Postgres
+      to s3://signals-backup/projects/<id>/postgres/<UTC-stamp>/
+      (client of :9010). Pattern: signals scripts/devenv_postgres_rustfs.sh
+      --project <id>. A database that lives on another project's postgres
+      is that project's dump (do not bind :5455 to copy it).
   [ ] If external/AGPL: no source/jar vendored into weathership/signals
 
 Accept:
