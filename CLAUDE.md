@@ -303,6 +303,8 @@ Multi-modal agent UIs (synth WebRTC / omni) assume ZT + HTTPS — `architecture/
 
 **Backup/restore:** one portable all-services path (`just backup` / `just restore`). Kudu via DataFusion Parquet only. Devenv Postgres logical dumps also publish to RustFS `s3://signals-backup/projects/<project-id>/postgres/<UTC-stamp>/` (`just backup-postgres`; peers use the same prefix). The live `.devenv/state/postgres` directory is not the disaster copy.
 
+**DR review:** at the start of a session, run `scripts/dr_review_due.sh`. A review is also due when `build/dr-review/last-review.json` names a model other than the one in this session. When it is due, follow `docs/current/src/operations/dr-review.md` before the session goes idle. If the user opened with other work, finish that first. A model change is a full reevaluation of the DR policy, not a status check. Do not start the host backup. Do not print secrets.
+
 ```bash
 just bootstrap                          # KDC keytabs + kinit + .env FQDN (required once)
 devenv up -d                            # Start all services (Kerberos processes)

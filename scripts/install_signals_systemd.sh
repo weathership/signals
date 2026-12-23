@@ -77,13 +77,21 @@ for u in "${POSTGRES_UNITS[@]}"; do
   sudo install -m 644 "$UNIT_DIR/$u" "$DEST/$u"
 done
 
+# Weekly read-only DR evidence. Not a signals.target member.
+EVIDENCE_UNITS=(signals-dr-posture.service signals-dr-posture.timer)
+info "installing dr posture collect: ${EVIDENCE_UNITS[*]}"
+for u in "${EVIDENCE_UNITS[@]}"; do
+  sudo install -m 644 "$UNIT_DIR/$u" "$DEST/$u"
+done
+
 sudo systemctl daemon-reload
 info "daemon-reload OK"
 
 if [[ "$DO_ENABLE" == "1" ]]; then
   sudo systemctl enable "${UNITS[@]}"
   sudo systemctl enable signals-devenv-postgres-rustfs.timer
-  info "enabled: ${UNITS[*]} signals-devenv-postgres-rustfs.timer"
+  sudo systemctl enable signals-dr-posture.timer
+  info "enabled: ${UNITS[*]} signals-devenv-postgres-rustfs.timer signals-dr-posture.timer"
 fi
 
 if [[ "$DO_START" == "1" ]]; then

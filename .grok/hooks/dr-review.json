@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash scripts/dr_review_session_hook.sh",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

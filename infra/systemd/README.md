@@ -210,6 +210,13 @@ member of `signals.target`. `just install-systemd` copies the unit and the
 timer; `--enable` enables the timer. Peers publish their own project id with
 `scripts/devenv_postgres_rustfs.sh --project <id>`.
 
+## Weekly DR evidence
+
+`signals-dr-posture.timer` collects a read-only evidence pack every Sunday
+at 16:00 UTC (`just dr-posture`). It does not start the host backup. The
+design review itself runs when a model is seated. See
+`docs/current/src/operations/dr-review.md`.
+
 ## Contract file
 
 Machine-readable endpoints + peer lattice:

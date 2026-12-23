@@ -137,3 +137,10 @@ and SQL scale through DataFusion without Spark.
 
 Atlas SoR is `signals` PG. Portable governance (+ future OL labels) rides in
 `signals.dump`. Marquez-web has no separate database.
+
+## Weekly review
+
+The design and the running jobs are reviewed together every week, and again
+when a newer model is seated. Evidence collection is
+`signals-dr-posture.timer` (Sunday 16:00 UTC, read-only). The judgment and
+the note are specified in [Weekly DR review](./dr-review.md).

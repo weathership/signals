@@ -269,6 +269,10 @@ restore STAMP *ARGS:
 backup-postgres *ARGS:
     bash scripts/devenv_postgres_rustfs.sh {{ARGS}}
 
+# Read-only weekly DR evidence. Does not start the host backup.
+dr-posture:
+    bash scripts/dr_posture_collect.sh
+
 # Pull a published devenv Postgres stamp from RustFS and pg_restore it.
 #   just restore-postgres-rustfs                 # LATEST
 #   just restore-postgres-rustfs 20261223T030000Z

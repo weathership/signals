@@ -1,0 +1,14 @@
+[Unit]
+Description=Weekly read-only disaster-recovery evidence collection
+Documentation=file:///home/rch/local/src/wxs/signals/docs/current/src/operations/dr-review.md
+
+[Timer]
+# Sunday afternoon UTC, after the morning prune. The collector does not
+# start the host backup. Persistent so a missed Sunday still records one pack.
+OnCalendar=Sun *-*-* 16:00:00 UTC
+RandomizedDelaySec=15min
+Persistent=true
+AccuracySec=15min
+
+[Install]
+WantedBy=timers.target

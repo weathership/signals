@@ -1,0 +1,26 @@
+[Unit]
+Description=Collect read-only disaster-recovery evidence
+Documentation=file:///home/rch/local/src/wxs/signals/docs/current/src/operations/dr-review.md
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=rch
+Group=rch
+WorkingDirectory=/home/rch/local/src/wxs/signals
+Environment=PATH=/home/rch/local/src/wxs/signals/.devenv/profile/bin:/usr/local/bin:/usr/bin:/bin
+Environment=XDG_RUNTIME_DIR=/run/user/1001
+Environment=DEVENV_ROOT=/home/rch/local/src/wxs/signals
+Environment=DEVENV_STATE=/home/rch/local/src/wxs/signals/.devenv/state
+Environment=HOME=/home/rch
+Environment=USER=rch
+Environment=AWS_ACCESS_KEY_ID=
+Environment=AWS_SECRET_ACCESS_KEY=
+Environment=AWS_SESSION_TOKEN=
+Environment=AWS_PROFILE=
+Environment=AWS_ENDPOINT_URL=
+Environment=AWS_ENDPOINT_URL_S3=
+ExecStart=/home/rch/local/src/wxs/signals/scripts/dr_posture_collect.sh
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=5min

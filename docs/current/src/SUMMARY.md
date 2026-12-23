@@ -83,6 +83,7 @@
     - [Peer data products](./operations/peer-data-products.md)
     - [Peer unit acceptance spec](./operations/peer-unit-spec.md)
     - [Storage and backup](./operations/storage-and-backup.md)
+    - [Weekly DR review](./operations/dr-review.md)
     - [Secrets](./operations/secrets.md)
     - [Services](./operations/services.md)
     - [Kerberos](./operations/kerberos.md)
