@@ -54,8 +54,9 @@ class DataProductTierUpkeep(FlowSpec):
     @environment(vars={"YK_QUEUE": YK_QUEUE, "YK_APP_ID": YK_APP_ID})
     @step
     def add_week(self):
-        # Impala ALTER ADD RANGE PARTITION — flow step, not host cron.
-        self.add_sql = self.doc["add_sql"]
+        from signals.ops.tier_upkeep import apply_missing_ranges
+
+        self.added_ranges = apply_missing_ranges()
         self.next(self.settle)
 
     @environment(vars={"YK_QUEUE": YK_QUEUE, "YK_APP_ID": YK_APP_ID})

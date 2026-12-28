@@ -48,6 +48,68 @@ def plan(now_hour: int | None = None) -> dict[str, Any]:
     }
 
 
+def weeks_from(last_hi: int, now_hour: int) -> list[tuple[int, int]]:
+    """Weeks from the first missing bound through two weeks past now.
+
+    ``last_hi`` is the exclusive end of the last range the table already has.
+    """
+    target = week_start_hour(now_hour) + 2 * HOURS_PER_WEEK
+    lo = int(last_hi)
+    out: list[tuple[int, int]] = []
+    while lo < target:
+        hi = lo + HOURS_PER_WEEK
+        out.append((lo, hi))
+        lo = hi
+    return out
+
+
+def _range_bounds(spec: str) -> tuple[int, int] | None:
+    if "VALUES <" not in spec or "<=" not in spec:
+        return None
+    return int(spec.split()[0]), int(spec.split()[-1])
+
+
+def apply_missing_ranges(connect=None) -> list[tuple[str, int, int]]:
+    """Add every missing week through two weeks ahead.
+
+    Kudu commits the range, then Impala reloads the table through the Hive
+    metastore and raises. HMS-free catalog still reports that error. The
+    range counts as added only when SHOW RANGE PARTITIONS lists it.
+    """
+    from signals.impala import impala_connect
+
+    conn = (connect or impala_connect)()
+    cur = conn.cursor()
+    added: list[tuple[str, int, int]] = []
+    now = epoch_hour()
+    try:
+        for table in TIER0_TABLES:
+            cur.execute(f"SHOW RANGE PARTITIONS signals_dataproducts.{table}")
+            bounds = [b for (spec,) in cur.fetchall() if (b := _range_bounds(spec))]
+            last = max((hi for _lo, hi in bounds), default=0)
+            for lo, hi in weeks_from(last, now):
+                sql = (
+                    f"ALTER TABLE signals_dataproducts.{table} "
+                    f"ADD RANGE PARTITION {lo} <= VALUES < {hi}"
+                )
+                try:
+                    cur.execute(sql)
+                except Exception as exc:
+                    if "Metastore" not in str(exc):
+                        raise
+                cur.execute(f"SHOW RANGE PARTITIONS signals_dataproducts.{table}")
+                now_bounds = [b for (spec,) in cur.fetchall() if (b := _range_bounds(spec))]
+                if (lo, hi) not in now_bounds:
+                    raise RuntimeError(
+                        f"range {lo} <= VALUES < {hi} missing on {table} "
+                        "after ADD RANGE PARTITION. Guru: #WH.00000001.NORANGE"
+                    )
+                added.append((table, lo, hi))
+    finally:
+        conn.close()
+    return added
+
+
 def add_sql(lo: int, hi: int) -> list[str]:
     return [
         f"ALTER TABLE signals_dataproducts.{tbl} "

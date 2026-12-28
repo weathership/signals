@@ -353,6 +353,16 @@ def test_span_review_writes_one_pair_per_span_and_commits_after(tmp_path: Path) 
         )
 
 
+def test_weeks_from_fills_the_gap_through_two_weeks_ahead() -> None:
+    from signals.ops.tier_upkeep import weeks_from
+
+    # Last range ends at 497952. Hour 499562 is ten weeks later.
+    weeks = weeks_from(497952, 499562)
+    assert weeks[0] == (497952, 498120)
+    assert weeks[-1][1] > 499562
+    assert all(hi - lo == 168 for lo, hi in weeks)
+
+
 def test_span_review_fails_when_the_row_is_not_visible(tmp_path: Path) -> None:
     import signals.ops.history as hist
     from signals.ops.warehouse import WarehouseError
