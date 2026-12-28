@@ -353,6 +353,28 @@ def test_span_review_writes_one_pair_per_span_and_commits_after(tmp_path: Path) 
         )
 
 
+def test_span_review_fails_when_the_row_is_not_visible(tmp_path: Path) -> None:
+    import signals.ops.history as hist
+    from signals.ops.warehouse import WarehouseError
+    from signals.uuidv7 import mint
+
+    class Ghost(MemoryWarehouse):
+        def _execute(self, sql: str, fetch: bool = False):
+            return []
+
+    hist.BRIEF_DIR = tmp_path / "briefs"
+    with pytest.raises(WarehouseError, match="NORANGE"):
+        review(
+            "gaius.cognition.cycle",
+            warehouse=Ghost(),
+            product={
+                "id": "gaius.cognition.cycle",
+                "tx_id": mint(),
+                "spans": [{"agent": "thought-0", "message": "gone"}],
+            },
+        )
+
+
 def test_review_without_spans_still_writes_one_brief(tmp_path: Path) -> None:
     import signals.ops.history as hist
 

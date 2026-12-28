@@ -19,6 +19,7 @@ from signals.ops.procedures import DATA_PRODUCT_HISTORY_REVIEW, get_method
 from signals.ops.warehouse import (
     DataProductWarehouse,
     WarehouseError,
+    _sql_str,
     default_warehouse,
     epoch_hour_of,
 )
@@ -254,7 +255,27 @@ def _write_spans(wh: DataProductWarehouse, product_id: str, ev: dict[str, Any], 
             }
         )
     wh.insert_detail(product_id, ev["tx_id"], "trace_committed", "true")
+    if not _spans_visible(wh, str(ev["tx_id"])):
+        raise WarehouseError(
+            f"span rows for {ev['tx_id']} are not in hx_exchange_tier0. "
+            f"epoch_hour {hour} is outside the Kudu range partitions. "
+            "Add the week with ADD RANGE PARTITION. "
+            "Guru: #WH.00000001.NORANGE"
+        )
     ev["trace_committed"] = "true"
+
+
+def _spans_visible(wh: DataProductWarehouse, tx_id: str) -> bool:
+    """Memory tests have no scanner. A live warehouse must read the row back."""
+    execute = getattr(wh, "_execute", None)
+    if execute is None:
+        return True
+    rows = execute(
+        "SELECT tx_id FROM signals_dataproducts.hx_exchange_tier0 "
+        f"WHERE tx_id = {_sql_str(tx_id)}",
+        True,
+    )
+    return bool(rows)
 
 
 def review(
