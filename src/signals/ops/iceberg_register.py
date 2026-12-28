@@ -38,6 +38,9 @@ TIER1_TABLES = ("tx_tier1", "details_tier1", "hx_exchange_tier1", "hx_reasoning_
 # Observability product. Not a Kudu twin: closed log segments settle straight
 # to this table. Guru: #SL.00000031.LOGSHIP
 SERVICE_LOG_TABLE = "service_log_tier1"
+# Exploded activation hyperedge. One row per fired feature, label stamped
+# at settle. Kudu keeps the sparse arrays and the hot codebook.
+ACTIVATION_LABEL_TABLE = "clt_activation_label_tier1"
 
 _TABLE_PROPERTIES = {
     "signals.tier": "1",
@@ -208,6 +211,51 @@ def service_log_schema() -> "Schema":
             ("segment_id", "string", True, "service/filename#epoch_hour — idempotency key"),
         ]
     )
+
+
+def activation_label_schema() -> "Schema":
+    """Settled hyperedge: one fired feature and the label that was current."""
+    return _schema(
+        [
+            ("epoch_hour", "int", True, "UTC hour of the activation"),
+            ("ts_ns", "long", True, "activation time, ns"),
+            ("text_id", "long", True, "hash of the processed text"),
+            ("pos", "int", True, "token position"),
+            ("layer", "int", True, "model layer"),
+            ("feature_idx", "int", True, "feature index"),
+            ("feat_val", "float", True, "activation value"),
+            ("ref", "string", False, "tx_id or corpus URI"),
+            ("label", "string", False, "clt_label valid at ts_ns; empty if none"),
+            ("label_agent", "string", False, "agent that assigned the label"),
+            ("thought_type", "string", False, "thought category when ref is a thought"),
+        ]
+    )
+
+
+def register_activation_label_table(catalog: "Catalog | None" = None) -> str:
+    """Idempotent Polaris create of the settled activation hyperedge."""
+    from pyiceberg.exceptions import NoSuchTableError, TableAlreadyExistsError
+
+    cat = catalog or load_polaris_catalog()
+    table_id = f"{NAMESPACE}.{ACTIVATION_LABEL_TABLE}"
+    try:
+        cat.load_table(table_id)
+        return table_id
+    except NoSuchTableError:
+        pass
+    schema = activation_label_schema()
+    props = dict(_TABLE_PROPERTIES)
+    props["signals.product"] = "gaius.clt.activation"
+    try:
+        cat.create_table(
+            identifier=table_id,
+            schema=schema,
+            partition_spec=_identity_spec(schema, "epoch_hour"),
+            properties=props,
+        )
+    except TableAlreadyExistsError:
+        pass
+    return table_id
 
 
 def service_log_partition_columns() -> tuple[str, ...]:
