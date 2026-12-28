@@ -353,6 +353,22 @@ def test_span_review_writes_one_pair_per_span_and_commits_after(tmp_path: Path) 
         )
 
 
+def test_memory_review_does_not_touch_impala(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import signals.ops.history as hist
+
+    def boom():
+        raise AssertionError("memory review must not open Impala")
+
+    monkeypatch.setattr("signals.ops.tier_upkeep.apply_missing_ranges", boom)
+    hist.BRIEF_DIR = tmp_path / "briefs"
+    review(
+        "gaius.prospects.corpus",
+        summary="local",
+        warehouse=MemoryWarehouse(),
+        product={"id": "gaius.prospects.corpus", "peer": "gaius", "title": "Prospects"},
+    )
+
+
 def test_weeks_from_fills_the_gap_through_two_weeks_ahead() -> None:
     from signals.ops.tier_upkeep import weeks_from
 

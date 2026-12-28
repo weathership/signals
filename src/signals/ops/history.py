@@ -278,6 +278,21 @@ def _spans_visible(wh: DataProductWarehouse, tx_id: str) -> bool:
     return bool(rows)
 
 
+def ensure_live_ranges(wh: DataProductWarehouse) -> None:
+    """Extend tier-0 weeks before a live insert.
+
+    The upkeep flow is not required. A memory warehouse used by tests does
+    not connect. A missed week is added here, so the next review still lands.
+    """
+    from signals.ops.warehouse import ImpalaWarehouse
+
+    if not isinstance(wh, ImpalaWarehouse):
+        return
+    from signals.ops.tier_upkeep import apply_missing_ranges
+
+    apply_missing_ranges()
+
+
 def review(
     product_id: str,
     *,
@@ -290,6 +305,7 @@ def review(
 ) -> tuple[dict[str, Any], Path]:
     """Record a tx, assert details, write the agent brief. Does not spawn ACP."""
     wh = warehouse if warehouse is not None else default_warehouse()
+    ensure_live_ranges(wh)
     prod = product if product is not None else resolve_product(
         product_id, catalog=catalog, warehouse=wh
     )
