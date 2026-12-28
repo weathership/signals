@@ -16,8 +16,13 @@ from pathlib import Path
 from typing import Any
 
 from signals.ops.procedures import DATA_PRODUCT_HISTORY_REVIEW, get_method
-from signals.ops.warehouse import DataProductWarehouse, default_warehouse
-from signals.uuidv7 import mint as mint_uuidv7
+from signals.ops.warehouse import (
+    DataProductWarehouse,
+    WarehouseError,
+    default_warehouse,
+    epoch_hour_of,
+)
+from signals.uuidv7 import NonUuid7TxId, is_uuidv7, mint as mint_uuidv7
 
 # Repo-anchored so review() works from any cwd (Gaius shells out with
 # cwd=$SIGNALS_ROOT today, but nothing should depend on that).
@@ -82,7 +87,12 @@ def record_event(
 ) -> dict[str, Any]:
     """Append a tx and assert current details. Never writes pglite or JSONL."""
     wh = warehouse if warehouse is not None else default_warehouse()
-    tid = mint_uuidv7()
+    supplied = ""
+    if product is not None:
+        supplied = str(product.get("tx_id") or "").strip()
+    tid = supplied or mint_uuidv7()
+    if not is_uuidv7(tid):
+        raise NonUuid7TxId(tid, product_id=product_id, source=source)
     ev = {
         "tx_id": tid,
         "event_id": tid,
@@ -187,6 +197,66 @@ def seed_details(
     return written
 
 
+_CELL = 65536
+_OBJECT_PREFIX = "s3://signals-dataproducts/"
+
+
+def _fits(value: str) -> bool:
+    if len(value.encode()) <= _CELL:
+        return True
+    return value.startswith(_OBJECT_PREFIX)
+
+
+def _check_spans(spans: Any) -> None:
+    if not isinstance(spans, list) or not spans:
+        raise WarehouseError("spans must be a non-empty list")
+    seen: set[str] = set()
+    for span in spans:
+        if not isinstance(span, dict):
+            raise WarehouseError("span must be an object")
+        agent = str(span.get("agent") or "").strip()
+        if not agent or agent in seen:
+            raise WarehouseError(f"span agent {agent!r} is missing or duplicated")
+        seen.add(agent)
+        message = str(span.get("message") or "")
+        trace = str(span.get("trace") or message)
+        if not _fits(message) or not _fits(trace):
+            raise WarehouseError(
+                "span message or trace over 65536 bytes needs an "
+                f"{_OBJECT_PREFIX} URI"
+            )
+
+
+def _write_spans(wh: DataProductWarehouse, product_id: str, ev: dict[str, Any], spans: Any) -> None:
+    hour = epoch_hour_of(str(ev["tx_id"]))
+    for span in spans:
+        agent = str(span.get("agent") or "").strip()
+        message = str(span.get("message") or "")
+        trace = str(span.get("trace") or message)
+        row = {
+            "tx_id": ev["tx_id"],
+            "event_id": ev["tx_id"],
+            "product_id": product_id,
+            "ts_ns": ev["ts_ns"],
+            "epoch_hour": hour,
+            "agent": agent,
+        }
+        wh.insert_hx_exchange(
+            {**row, "actor": str(span.get("actor") or "agent"), "message": message}
+        )
+        wh.insert_hx_reasoning(
+            {
+                **row,
+                "quality": str(span.get("quality") or ""),
+                "lineage": str(span.get("lineage") or ""),
+                "delta": str(span.get("delta") or ""),
+                "trace": trace,
+            }
+        )
+    wh.insert_detail(product_id, ev["tx_id"], "trace_committed", "true")
+    ev["trace_committed"] = "true"
+
+
 def review(
     product_id: str,
     *,
@@ -204,14 +274,26 @@ def review(
     )
     if prod is None:
         raise KeyError(f"unknown data product {product_id!r}")
+    spans = prod.get("spans")
+    recorded = prod
+    if spans is not None:
+        _check_spans(spans)
+        recorded = {
+            k: v
+            for k, v in prod.items()
+            if k not in ("spans", "trace_committed")
+        }
     ev = record_event(
         product_id,
         kind=kind,
         summary=summary,
         source=source,
         warehouse=wh,
-        product=prod,
+        product=recorded,
     )
+    if spans is not None:
+        _write_spans(wh, product_id, ev, spans)
+        return ev, Path()
     brief = agent_brief(prod, ev)
     BRIEF_DIR.mkdir(parents=True, exist_ok=True)
     stamp = int(ev.get("ts") or time.time())

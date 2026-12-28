@@ -304,6 +304,70 @@ def test_seed_and_review_write_warehouse_not_jsonl(tmp_path: Path) -> None:
     assert "postgres" in agent_brief(prod, ev).lower() or "age" in agent_brief(prod, ev).lower()
 
 
+def test_span_review_writes_one_pair_per_span_and_commits_after(tmp_path: Path) -> None:
+    import signals.ops.history as hist
+    from signals.ops.warehouse import WarehouseError
+    from signals.uuidv7 import mint
+
+    wh = MemoryWarehouse()
+    hist.BRIEF_DIR = tmp_path / "briefs"
+    tx_id = mint()
+    spans = [
+        {"agent": "thought", "actor": "cognition", "message": "a pattern", "trace": "pattern body", "quality": "ok"},
+        {"agent": "tool", "actor": "cognition", "message": "searched", "trace": "tool body"},
+    ]
+    ev, path = review(
+        "gaius.cognition.cycle",
+        summary="cycle",
+        warehouse=wh,
+        product={
+            "id": "gaius.cognition.cycle",
+            "peer": "gaius",
+            "tx_id": tx_id,
+            "trace_committed": True,
+            "spans": spans,
+        },
+    )
+    assert ev["tx_id"] == tx_id
+    assert path == Path()
+    assert [row["agent"] for row in wh.hx_exchange] == ["thought", "tool"]
+    assert [row["agent"] for row in wh.hx_reasoning] == ["thought", "tool"]
+    assert all("Qwen" not in row["trace"] for row in wh.hx_reasoning)
+    flag = [row for row in wh.details if row["a"] == "trace_committed"]
+    assert flag == [{"e": "gaius.cognition.cycle", "a": "trace_committed", "v": "true", "t": tx_id, "op": True}]
+    assert flag[0]["v"] == "true"
+    with pytest.raises(WarehouseError):
+        review(
+            "gaius.cognition.cycle",
+            warehouse=wh,
+            product={"id": "gaius.cognition.cycle", "spans": [{"agent": "thought"}, {"agent": "thought"}]},
+        )
+    with pytest.raises(WarehouseError):
+        review(
+            "gaius.cognition.cycle",
+            warehouse=wh,
+            product={
+                "id": "gaius.cognition.cycle",
+                "spans": [{"agent": "big", "message": "x" * 65537}],
+            },
+        )
+
+
+def test_review_without_spans_still_writes_one_brief(tmp_path: Path) -> None:
+    import signals.ops.history as hist
+
+    wh = MemoryWarehouse()
+    hist.BRIEF_DIR = tmp_path / "briefs"
+    review(
+        "gaius.prospects.corpus",
+        summary="prospects",
+        warehouse=wh,
+        product={"id": "gaius.prospects.corpus", "peer": "gaius", "title": "Prospects"},
+    )
+    assert len(wh.hx_reasoning) == 1
+    assert wh.hx_reasoning[0]["agent"] == "briefed"
+
+
 def test_history_review_method_holds_until_understood() -> None:
     fsm = get_method(DATA_PRODUCT_HISTORY_REVIEW)
     fsm.step("event_received")

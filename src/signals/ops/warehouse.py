@@ -106,6 +106,8 @@ class DataProductWarehouse(Protocol):
 
     def assert_details(self, product: dict[str, Any], tx_id: str) -> None: ...
 
+    def insert_detail(self, product_id: str, tx_id: str, attr: str, value: str) -> None: ...
+
     def insert_hx_exchange(self, row: dict[str, Any]) -> None: ...
 
     def insert_hx_reasoning(self, row: dict[str, Any]) -> None: ...
@@ -173,6 +175,11 @@ class MemoryWarehouse:
         ev.setdefault("event_id", tid)
         ev.setdefault("ts_ns", int(time.time_ns()))
         self.tx.append(ev)
+
+    def insert_detail(self, product_id: str, tx_id: str, attr: str, value: str) -> None:
+        self.details.append(
+            {"e": product_id, "a": attr, "v": value, "t": tx_id, "op": True}
+        )
 
     def assert_details(self, product: dict[str, Any], tx_id: str) -> None:
         pid = _product_id(product)
@@ -286,6 +293,17 @@ class ImpalaWarehouse:
             f"INSERT INTO {DATABASE}.{TIER0['tx']} "
             f"(epoch_hour, product_id, tx_id, ts_ns, kind, summary, source, ce_type) "
             f"VALUES ({hour}, {pid}, {tid}, {ts}, {kind}, {summary}, {source}, {ce})"
+        )
+
+    def insert_detail(self, product_id: str, tx_id: str, attr: str, value: str) -> None:
+        _require_uuidv7(tx_id, product_id=product_id)
+        ts = time.time_ns()
+        hour = int(epoch_hour_of(tx_id) or epoch_hour(ts))
+        self._execute(
+            f"INSERT INTO {DATABASE}.{TIER0['details']} "
+            f"(epoch_hour, e, a, t, v, op, ts_ns) VALUES ("
+            f"{hour}, {_sql_str(product_id)}, {_sql_str(attr)}, {_sql_str(tx_id)}, "
+            f"{_sql_str(value)}, true, {ts})"
         )
 
     def assert_details(self, product: dict[str, Any], tx_id: str) -> None:
