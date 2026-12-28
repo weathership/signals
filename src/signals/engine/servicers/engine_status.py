@@ -10,7 +10,8 @@ import urllib.request
 import grpc
 
 from signals.engine.generated.zndx.engine.v1 import engine_pb2, engine_pb2_grpc
-from signals.engine.s2s import local_response, local_surfaces
+from signals.engine.peer_directory import PeerDirectory, merge_peer_hints
+from signals.engine.s2s import configured_peers, local_response, local_surfaces
 from signals.engine.workloads import WorkloadTable
 from signals.engine.yk_client import YkRestClient, YkRestError
 
@@ -27,6 +28,7 @@ class SignalsEngineServicer(engine_pb2_grpc.EngineServicer):
         self.project = project
         self.yk = yk
         self.workloads = workloads if workloads is not None else WorkloadTable()
+        self.peers = PeerDirectory(project)
 
     def Status(self, request, context):  # noqa: N802
         healthy = False
@@ -57,6 +59,11 @@ class SignalsEngineServicer(engine_pb2_grpc.EngineServicer):
         resp = local_response(int(request.kind or 0))
         if self.project:
             resp.project = self.project
+        if int(request.kind or 0) == engine_pb2.SERVER_QUERY_KIND_PEERS:
+            resp.ClearField("peers")
+            resp.peers.extend(
+                merge_peer_hints(configured_peers(), self.peers.live())
+            )
         return resp
 
     def RecordLineage(self, request, context):  # noqa: N802
@@ -125,15 +132,10 @@ class SignalsEngineServicer(engine_pb2_grpc.EngineServicer):
         )
 
     def Announce(self, request, context):  # noqa: N802
-        # The protocol says engines that are not a directory answer UNIMPLEMENTED
-        # (honest). Answer it explicitly: the generated default raises
-        # NotImplementedError, which grpc logs as an ERROR traceback on every
-        # peer announce (Hermes announces every ~30 s) — noise in this log.
-        context.abort(
-            grpc.StatusCode.UNIMPLEMENTED,
-            "Signals engine is not a peer directory (Announce is served by Aegir); "
-            f"peer {request.project or '?'} at {request.engine_target or '?'} not recorded.",
-        )
+        # Signals is the hub directory. Bootstrap (SSH on a rented host, or a
+        # git clone on a laptop) stays outside this RPC. The announcer calls
+        # after it can be reached. The roster is process-local and TTL'd.
+        return self.peers.announce(request)
 
     def Yield(self, request, context):  # noqa: N802
         ended, msg = self.workloads.yield_one(request.workload_id)
