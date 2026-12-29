@@ -87,6 +87,7 @@
     - [Secrets](./operations/secrets.md)
     - [Services](./operations/services.md)
     - [Kerberos](./operations/kerberos.md)
+    - [Warp DNS](./operations/warp-dns.md)
     - [Headless browser (UI verify)](./operations/ui-browser.md)
 
 # Related surfaces
