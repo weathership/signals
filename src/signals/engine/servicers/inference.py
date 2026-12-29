@@ -1,23 +1,68 @@
 """zndx.inference.v1.Inference on the signals engine.
 
-This is the Open Inference Protocol service. The hub answers liveness and
-metadata. It does not host a model, so readiness of a named model is false
-and infer RPCs fail closed. A hosting engine is the one that fills tensors.
+The hub does not host a model. A capability request is forwarded to the
+one federation peer whose Engine/Status lists that capability healthy and
+whose zndx.inference.v1 ModelReady agrees. Frames from that peer are
+copied back onto this call, which is the Iroh stream the opslab engine
+is reading. This engine does not dial the caller.
 """
 
 from __future__ import annotations
 
+import logging
+
 import grpc
 
 from signals.engine.generated.zndx.inference.v1 import inference_pb2, inference_pb2_grpc
-
-NO_MODEL = (
-    "zndx.inference.v1.Inference does not host a model on this engine; "
-    "use Engine/Status endpoints"
+from signals.engine.inference_route import (
+    hosts_capability,
+    inference_seeds,
+    is_miss,
+    no_host_message,
+    open_grpc_peer,
+    routing_frame,
 )
+
+log = logging.getLogger("signals.engine.inference")
 
 
 class InferenceServicer(inference_pb2_grpc.InferenceServicer):
+    def __init__(self, directory=None, listen: str = "0.0.0.0:50551", *, seeds=None, open_peer=None):
+        self._directory = directory
+        self._listen = listen
+        self._seeds = seeds
+        self._open_peer = open_peer or open_grpc_peer
+
+    def _seed_list(self) -> list[str]:
+        if self._seeds is not None:
+            return list(self._seeds)
+        return inference_seeds(self._directory, self._listen)
+
+    def _ready_peer(self, capability: str, *, skip: set[str] | None = None):
+        """Return (target, peer, asked). The caller closes a non-None peer."""
+        asked: list[str] = []
+        skipped = skip or set()
+        for target in self._seed_list():
+            if target in skipped:
+                continue
+            asked.append(target)
+            peer = self._open_peer(target)
+            try:
+                status = peer.status()
+                if not hosts_capability(status, capability) or not peer.model_ready(capability):
+                    peer.close()
+                    continue
+            except grpc.RpcError as exc:
+                peer.close()
+                if is_miss(exc):
+                    continue
+                raise
+            return target, peer, asked
+        return "", None, asked
+
+    def _refuse(self, context, capability: str, asked: list[str]) -> None:
+        context.abort(grpc.StatusCode.FAILED_PRECONDITION, no_host_message(capability, asked))
+
     def ServerLive(self, request, context):  # noqa: N802
         return inference_pb2.ServerLiveResponse(live=True)
 
@@ -25,7 +70,14 @@ class InferenceServicer(inference_pb2_grpc.InferenceServicer):
         return inference_pb2.ServerReadyResponse(ready=True)
 
     def ModelReady(self, request, context):  # noqa: N802
-        return inference_pb2.ModelReadyResponse(ready=False)
+        name = (request.name or "").strip()
+        if not name:
+            return inference_pb2.ModelReadyResponse(ready=False)
+        _target, peer, _asked = self._ready_peer(name)
+        if peer is None:
+            return inference_pb2.ModelReadyResponse(ready=False)
+        peer.close()
+        return inference_pb2.ModelReadyResponse(ready=True)
 
     def ServerMetadata(self, request, context):  # noqa: N802
         return inference_pb2.ServerMetadataResponse(
@@ -35,11 +87,74 @@ class InferenceServicer(inference_pb2_grpc.InferenceServicer):
         )
 
     def ModelMetadata(self, request, context):  # noqa: N802
-        context.abort(grpc.StatusCode.NOT_FOUND, NO_MODEL)
+        name = (request.name or "").strip()
+        _target, peer, asked = self._ready_peer(name)
+        if peer is None:
+            context.abort(grpc.StatusCode.NOT_FOUND, no_host_message(name, asked))
+            return None
+        try:
+            return peer.model_metadata(request)
+        finally:
+            peer.close()
 
     def ModelInfer(self, request, context):  # noqa: N802
-        context.abort(grpc.StatusCode.FAILED_PRECONDITION, NO_MODEL)
+        name = (request.model_name or "").strip()
+        target, peer, asked = self._ready_peer(name)
+        if peer is None:
+            self._refuse(context, name, asked)
+            return None
+        log.info("oip forward unary capability=%s target=%s", name, target)
+        try:
+            return peer.model_infer(request)
+        except grpc.RpcError as exc:
+            if is_miss(exc):
+                self._refuse(context, name, asked)
+            context.abort(exc.code(), exc.details() or str(exc))
+        finally:
+            peer.close()
 
     def ModelStreamInfer(self, request_iterator, context):  # noqa: N802
-        context.abort(grpc.StatusCode.FAILED_PRECONDITION, NO_MODEL)
-        yield inference_pb2.ModelInferResponse()
+        try:
+            first = next(request_iterator)
+        except StopIteration:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, no_host_message("", []))
+            return
+        name = (first.model_name or "").strip()
+        asked: list[str] = []
+        tried: set[str] = set()
+        while True:
+            target, peer, newly = self._ready_peer(name, skip=tried)
+            asked.extend(newly)
+            if peer is None:
+                self._refuse(context, name, asked)
+                return
+            tried.add(target)
+
+            def requests():
+                yield first
+                yield from request_iterator
+
+            log.info("oip forward stream capability=%s target=%s", name, target)
+            try:
+                iterator = iter(peer.model_stream(requests()))
+                upstream = next(iterator)
+            except StopIteration:
+                try:
+                    yield routing_frame(name, first.id)
+                finally:
+                    peer.close()
+                return
+            except grpc.RpcError as exc:
+                peer.close()
+                if is_miss(exc):
+                    continue
+                context.abort(exc.code(), exc.details() or str(exc))
+                return
+            try:
+                yield routing_frame(name, first.id)
+                yield upstream
+                for frame in iterator:
+                    yield frame
+            finally:
+                peer.close()
+            return

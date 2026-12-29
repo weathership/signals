@@ -24,11 +24,12 @@ class SignalsEngineServicer(engine_pb2_grpc.EngineServicer):
         project: str,
         yk: YkRestClient,
         workloads: WorkloadTable | None = None,
+        peers: PeerDirectory | None = None,
     ):
         self.project = project
         self.yk = yk
         self.workloads = workloads if workloads is not None else WorkloadTable()
-        self.peers = PeerDirectory(project)
+        self.peers = peers if peers is not None else PeerDirectory(project)
 
     def Status(self, request, context):  # noqa: N802
         healthy = False

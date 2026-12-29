@@ -21,6 +21,7 @@ from signals.engine.generated.zndx.engine.v1 import engine_pb2, engine_pb2_grpc
 from signals.engine.generated.zndx.scheduler.v1 import scheduler_pb2, scheduler_pb2_grpc
 from signals.engine.projection import ProjectionStore
 from signals.engine.generated.zndx.inference.v1 import inference_pb2, inference_pb2_grpc
+from signals.engine.peer_directory import PeerDirectory
 from signals.engine.servicers.engine_status import SignalsEngineServicer
 from signals.engine.servicers.inference import InferenceServicer
 from signals.engine.servicers.scheduler import SchedulerServicer
@@ -174,11 +175,16 @@ def serve(cfg: EngineConfig | None = None) -> None:
     _start_telemetry_http()
 
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=16))
+    directory = PeerDirectory(cfg.project)
     engine_pb2_grpc.add_EngineServicer_to_server(
-        SignalsEngineServicer(cfg.project, yk, workloads=workloads), server
+        SignalsEngineServicer(cfg.project, yk, workloads=workloads, peers=directory),
+        server,
     )
     scheduler_pb2_grpc.add_SchedulerServicer_to_server(scheduler, server)
-    inference_pb2_grpc.add_InferenceServicer_to_server(InferenceServicer(), server)
+    inference_pb2_grpc.add_InferenceServicer_to_server(
+        InferenceServicer(directory=directory, listen=cfg.listen_addr),
+        server,
+    )
 
     SERVICE_NAMES = reflected_service_names()
     reflection.enable_server_reflection(SERVICE_NAMES, server)
