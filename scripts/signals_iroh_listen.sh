@@ -2,7 +2,7 @@
 # Hub Iroh endpoint. Devenv process signals-iroh and signals-iroh.service
 # both exec this. One flock, so the second start leaves the socket to the
 # first. The Warp address is read from the CloudflareWARP interface. The
-# UDP port is chosen by the kernel when SIGNALS_IROH_UDP_PORT is unset.
+# UDP port defaults to 55592. After the socket binds, the TXT record is published.
 # SIGNALS_IROH_PEER_ID is required: a handshake from any other endpoint is
 # closed before a stream is read.
 set -euo pipefail
@@ -52,4 +52,34 @@ fi
 
 export SIGNALS_IROH_STATE_FILE="$STATE"
 export SIGNALS_IROH_PEER_ID
-exec "$BIN" listen "$SECRET" "$bind"
+child=0
+cleanup() {
+  local status=$?
+  trap - EXIT INT TERM
+  if [[ "$child" != 0 ]]; then
+    kill -TERM "$child" 2>/dev/null || true
+    wait "$child" 2>/dev/null || true
+  fi
+  python3 "$ROOT/scripts/signals_iroh_dns.py" unpublish || true
+  exit "$status"
+}
+trap cleanup EXIT INT TERM
+"$BIN" listen "$SECRET" "$bind" &
+child=$!
+for _ in $(seq 1 50); do
+  if [[ -s "$STATE" ]] && awk -F= '$1=="bind" && $2 != "" { found=1 } END { exit !found }' "$STATE"; then
+    break
+  fi
+  if ! kill -0 "$child" 2>/dev/null; then
+    echo "signals-iroh: listener exited before it bound" >&2
+    wait "$child" || true
+    child=0
+    exit 1
+  fi
+  sleep 0.1
+done
+if ! python3 "$ROOT/scripts/signals_iroh_dns.py" publish "$STATE"; then
+  echo "signals-iroh: DNS publish failed; the socket stays up" >&2
+fi
+wait "$child"
+child=0

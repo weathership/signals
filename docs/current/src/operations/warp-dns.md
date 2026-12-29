@@ -37,14 +37,27 @@ place that change is written. The record is DNS-only. Proxying is off.
 Cloudflare's proxy cannot front a CGNAT address, and an orange-cloud name
 would not be the socket the Iroh endpoint bound.
 
-The API is `POST` or `PUT` on
-`/zones/$CLOUDFLARE_ZONE_ID/dns_records` with the account token
-`CLOUDFLARE_API_TOKEN`. The body is an `A` record: `name` is the Warp DNS
-name, `content` is the interface address, `proxied` is false, and `ttl` is
-short (120 seconds). One live host, one record. When the interface address
-changes, the same record is updated before the next heartbeat. The
+`scripts/signals_iroh_dns.py` writes both records after the socket binds,
+using `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ZONE_ID`. The `A` record is
+the Warp address, `proxied` false, TTL 120 seconds. The TXT record on the
+same name is:
+
+```text
+v=signals-iroh1 endpoint=<endpoint id> port=<udp port>
+```
+
+That is the public endpoint id and the live port. The secret and the
+pinned peer id are not in the record. An `A` record outside
+`100.96.0.0/12` is left alone. Stopping the listener deletes the TXT.
+`retire` also deletes the `A` record this tool marked `signals-iroh`. The
 `Announce` target still carries the discovered `ip`, because the wire field
 is `iroh:<endpoint_id>@<ip>:<udp-port>`, not the DNS name.
+
+A dialer that is given only the Warp DNS name resolves the `A` and the TXT.
+It refuses an address outside `100.96.0.0/12`, dials `ip:port` from those
+records, and requires the connected endpoint id to equal the TXT value and
+the id configured for that name. `OPSLAB_IROH_PEER_ADDR`, when set, is
+that numeric socket and skips the lookup.
 
 ## Massed Compute, first boot
 
