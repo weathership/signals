@@ -10,7 +10,7 @@ Documentation=file:///home/rch/local/src/wxs/signals/config/platform/peer-contra
 # the cluster (RKE2 stays WantedBy=multi-user.target).
 Requires=rke2-server.service
 After=rke2-server.service
-Wants=signals.service signals-ready.service signals-engine.service signals-c2.service signals-polaris.service signals-refresh.service
+Wants=signals.service signals-ready.service signals-engine.service signals-iroh.service signals-c2.service signals-polaris.service signals-refresh.service
 
 [Install]
 WantedBy=multi-user.target

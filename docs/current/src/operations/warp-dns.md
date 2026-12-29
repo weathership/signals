@@ -15,9 +15,14 @@ addresses are discovered. A hostname is not a value for
 
 The hub does not discover its own bind address by resolving `WARP_FQDN`.
 That lookup is the loopback override. The bind address is the IPv4 on the
-`CloudflareWARP` interface. The current laptop test uses that address
-directly: `100.96.0.4:<udp-port>`, once the hub socket is bound. The port
-is still unbound.
+`CloudflareWARP` interface. `processes.signals-iroh` (`devenv up`) and `signals-iroh.service` own the
+hub socket. Both exec `scripts/signals_iroh_listen.sh`. The script reads
+the IPv4 on `CloudflareWARP`, binds that address, and refuses to start
+without `SIGNALS_IROH_PEER_ID`. A handshake from any other endpoint id is
+closed before a stream is read. The secret and the pinned id live in
+`~/.config/signals/iroh.env`, which is not in git. The process writes
+`endpoint_id` and `bind` to `$XDG_RUNTIME_DIR/signals-iroh.state`. That
+file is the address to give the laptop. A restart may change the UDP port.
 
 A remote peer does the opposite. It is given the Warp DNS name, resolves
 it, and dials `ip:port`. The answer has to be inside `100.96.0.0/12`.

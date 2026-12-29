@@ -67,6 +67,7 @@ multi-user.target
         ├── signals.service          # just up / just down  (After=rke2-server)
         ├── signals-ready.service    # oneshot: just signals-ready until exit 0
         ├── signals-engine.service   # platform engine :50551 (After=ready)
+        ├── signals-iroh.service     # hub Iroh socket on CloudflareWARP (After=engine)
         ├── signals-c2.service       # C2 HTTP :50561 → Engine/Yield (After=engine)
         ├── signals-polaris.service  # Iceberg REST :8181 (After=signals.service)
         ├── aegir.service            # After=signals-ready.service

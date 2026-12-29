@@ -799,6 +799,16 @@ in
     };
   };
 
+  # ── signals-iroh (hub endpoint on the Warp interface) ───────────────────
+  # The secret and the pinned peer id stay in ~/.config/signals/iroh.env.
+  # The process writes endpoint_id and bind to $XDG_RUNTIME_DIR/signals-iroh.state.
+  processes.signals-iroh = {
+    after = [ "devenv:processes:signals-engine" ];
+    exec = ''
+      exec scripts/signals_iroh_listen.sh
+    '';
+  };
+
   # ── signals-c2 (MiNiFi C2 HTTP → Engine/Yield gRPC) ─────────────────────
   # Not NiFi. Sentinels heartbeat here; this process is a gRPC client of Engine.
   processes.signals-c2 = {

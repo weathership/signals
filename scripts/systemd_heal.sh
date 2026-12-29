@@ -24,7 +24,7 @@ reset_failed_members() {
   local u
   systemctl reset-failed \
     signals.service signals-ready.service signals-polaris.service \
-    signals-refresh.service signals-engine.service signals-c2.service \
+    signals-refresh.service signals-engine.service signals-iroh.service signals-c2.service \
     2>/dev/null || true
   if [[ -d "$WANTS" ]]; then
     for u in "$WANTS"/*; do
