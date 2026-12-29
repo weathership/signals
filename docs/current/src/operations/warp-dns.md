@@ -53,11 +53,13 @@ pinned peer id are not in the record. An `A` record outside
 `Announce` target still carries the discovered `ip`, because the wire field
 is `iroh:<endpoint_id>@<ip>:<udp-port>`, not the DNS name.
 
-A dialer that is given only the Warp DNS name resolves the `A` and the TXT.
-It refuses an address outside `100.96.0.0/12`, dials `ip:port` from those
-records, and requires the connected endpoint id to equal the TXT value and
-the id configured for that name. `OPSLAB_IROH_PEER_ADDR`, when set, is
-that numeric socket and skips the lookup.
+The TXT record is how peers learn the socket. A dialer with
+`OPSLAB_IROH_PEER_NAME` set resolves the `A` and the TXT first, refuses an
+address outside `100.96.0.0/12`, and dials `ip:port` from those records.
+The connected endpoint id has to equal the TXT value. A configured
+`OPSLAB_IROH_PEER_ID` that disagrees with the TXT is a failure, and the
+manual address is not used instead. `OPSLAB_IROH_PEER_ADDR` is only the
+fallback for when the TXT lookup itself is unavailable.
 
 ## Massed Compute, first boot
 
