@@ -33,7 +33,8 @@ PRUNE_HORIZON_S = 24 * 3600
 PARENT_GPU_MAX = 6
 # 2026-09-06: hermes added — its engine declares the interactive agent-rtc
 # session as a coordination Activity (and may request queue shares).
-ALLOWED_PEERS = frozenset({"gaius", "aegir", "atelier", "signals", "hermes"})
+# 2026-12-29: opslab declares over the Iroh stream it already homes on.
+ALLOWED_PEERS = frozenset({"gaius", "aegir", "atelier", "signals", "hermes", "opslab"})
 # Leftover pair beside standing thinking (4). Mutually exclusive floors.
 LEFTOVER_QUEUES = frozenset(
     {
