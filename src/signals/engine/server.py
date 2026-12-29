@@ -1,4 +1,4 @@
-"""Multi-service gRPC server: zndx.engine.v1.Engine + zndx.scheduler.v1.Scheduler."""
+"""Multi-service gRPC server: Engine, Scheduler, and Inference."""
 
 from __future__ import annotations
 
@@ -20,7 +20,9 @@ from signals.engine.config import EngineConfig
 from signals.engine.generated.zndx.engine.v1 import engine_pb2, engine_pb2_grpc
 from signals.engine.generated.zndx.scheduler.v1 import scheduler_pb2, scheduler_pb2_grpc
 from signals.engine.projection import ProjectionStore
+from signals.engine.generated.zndx.inference.v1 import inference_pb2, inference_pb2_grpc
 from signals.engine.servicers.engine_status import SignalsEngineServicer
+from signals.engine.servicers.inference import InferenceServicer
 from signals.engine.servicers.scheduler import SchedulerServicer
 from signals.engine.workloads import WorkloadTable
 from signals.engine.yk_client import YkRestClient
@@ -147,6 +149,16 @@ def _start_telemetry_http() -> None:
     return httpd
 
 
+def reflected_service_names() -> tuple[str, ...]:
+    """Services a signals-protocol client can discover on this server."""
+    return (
+        engine_pb2.DESCRIPTOR.services_by_name["Engine"].full_name,
+        scheduler_pb2.DESCRIPTOR.services_by_name["Scheduler"].full_name,
+        inference_pb2.DESCRIPTOR.services_by_name["Inference"].full_name,
+        reflection.SERVICE_NAME,
+    )
+
+
 def serve(cfg: EngineConfig | None = None) -> None:
     cfg = cfg or EngineConfig.from_env()
     yk = YkRestClient(cfg.yk_rest_url, timeout_s=cfg.yk_request_timeout_s)
@@ -166,19 +178,16 @@ def serve(cfg: EngineConfig | None = None) -> None:
         SignalsEngineServicer(cfg.project, yk, workloads=workloads), server
     )
     scheduler_pb2_grpc.add_SchedulerServicer_to_server(scheduler, server)
+    inference_pb2_grpc.add_InferenceServicer_to_server(InferenceServicer(), server)
 
-    SERVICE_NAMES = (
-        engine_pb2.DESCRIPTOR.services_by_name["Engine"].full_name,
-        scheduler_pb2.DESCRIPTOR.services_by_name["Scheduler"].full_name,
-        reflection.SERVICE_NAME,
-    )
+    SERVICE_NAMES = reflected_service_names()
     reflection.enable_server_reflection(SERVICE_NAMES, server)
 
     addr = cfg.listen_addr
     server.add_insecure_port(addr)
     server.start()
     log.info(
-        "signals-engine listening on %s (Engine + Scheduler + reflection); "
+        "signals-engine listening on %s (Engine + Scheduler + Inference + reflection); "
         "backend=%s projection=%s",
         addr,
         cfg.yk_rest_url,
