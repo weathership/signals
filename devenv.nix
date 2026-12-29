@@ -779,6 +779,12 @@ in
         export SIGNALS_YK_KUBECONFIG="''${SIGNALS_YK_KUBECONFIG:-$HOME/.kube/rke2.yaml}"
       fi
       export PYTHONPATH="$PWD/src''${PYTHONPATH:+:$PYTHONPATH}"
+      # The engine venv has no pyarrow. The Gaius venv does, and it already
+      # imports this writer. Point the forward-span flush at that interpreter.
+      trace_py="$HOME/local/src/zndx/gaius/.devenv/state/venv/bin/python"
+      if [ -x "$trace_py" ]; then
+        export SIGNALS_TRACE_PYTHON="$trace_py"
+      fi
       echo "signals-engine: Engine + Scheduler on :$SIGNALS_ENGINE_GRPC_PORT (YK REST private)"
       py="$PWD/.devenv/state/venv/bin/python"
       if [ ! -x "$py" ]; then

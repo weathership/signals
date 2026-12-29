@@ -41,6 +41,9 @@ SERVICE_LOG_TABLE = "service_log_tier1"
 # Exploded activation hyperedge. One row per fired feature, label stamped
 # at settle. Kudu keeps the sparse arrays and the hot codebook.
 ACTIVATION_LABEL_TABLE = "clt_activation_label_tier1"
+# OpenInference spans for one inference call. Not a Kudu twin: the engine
+# appends a finished call here. Hot token deltas are not rows.
+INFERENCE_SPAN_TABLE = "inference_span_tier1"
 
 _TABLE_PROPERTIES = {
     "signals.tier": "1",
@@ -324,6 +327,39 @@ def register_service_log_table(catalog: "Catalog | None" = None) -> str:
             identifier=table_id,
             schema=schema,
             partition_spec=_identity_spec_columns(schema, service_log_partition_columns()),
+            properties=props,
+        )
+    except TableAlreadyExistsError:
+        pass
+    return table_id
+
+
+def register_inference_span_table(catalog: "Catalog | None" = None) -> str:
+    """Idempotent Polaris create of inference_span_tier1.
+
+    Rows are OpenInference spans for one inference call. Impala Iceberg DDL
+    is not used (#SL.00000027.SCHEMA2).
+    """
+    from pyiceberg.exceptions import NoSuchTableError, TableAlreadyExistsError
+
+    from signals.ops.inference_trace import COLUMNS
+
+    cat = catalog or load_polaris_catalog()
+    table_id = f"{NAMESPACE}.{INFERENCE_SPAN_TABLE}"
+    try:
+        cat.load_table(table_id)
+        return table_id
+    except NoSuchTableError:
+        pass
+    schema = _schema(COLUMNS)
+    props = dict(_TABLE_PROPERTIES)
+    props["signals.product"] = "gaius.inference.trace"
+    logger.info("Creating Polaris Iceberg table %s", table_id)
+    try:
+        cat.create_table(
+            identifier=table_id,
+            schema=schema,
+            partition_spec=_identity_spec(schema, "epoch_hour"),
             properties=props,
         )
     except TableAlreadyExistsError:

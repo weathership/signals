@@ -215,8 +215,8 @@ class GrpcPeer:
     def model_infer(self, request):
         return self._inference.ModelInfer(request)
 
-    def model_stream(self, requests):
-        return self._inference.ModelStreamInfer(requests)
+    def model_stream(self, requests, metadata=None):
+        return self._inference.ModelStreamInfer(requests, metadata=metadata)
 
 
 def open_grpc_peer(target: str) -> GrpcPeer:

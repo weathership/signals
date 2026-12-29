@@ -22,6 +22,7 @@ from signals.engine.inference_route import (
     open_grpc_peer,
     routing_frame,
 )
+from signals.engine.inference_span import ForwardTrace
 
 log = logging.getLogger("signals.engine.inference")
 
@@ -135,26 +136,39 @@ class InferenceServicer(inference_pb2_grpc.InferenceServicer):
                 yield from request_iterator
 
             log.info("oip forward stream capability=%s target=%s", name, target)
+            trace = ForwardTrace(first, target)
+            error = ""
             try:
-                iterator = iter(peer.model_stream(requests()))
+                iterator = iter(peer.model_stream(requests(), metadata=trace.metadata()))
                 upstream = next(iterator)
             except StopIteration:
                 try:
                     yield routing_frame(name, first.id)
                 finally:
                     peer.close()
+                    trace.finish()
                 return
             except grpc.RpcError as exc:
                 peer.close()
                 if is_miss(exc):
                     continue
+                trace.finish(status="ERROR", message_text=exc.code().name)
                 context.abort(exc.code(), exc.details() or str(exc))
                 return
             try:
                 yield routing_frame(name, first.id)
+                trace.note(upstream)
                 yield upstream
                 for frame in iterator:
+                    trace.note(frame)
                     yield frame
+            except grpc.RpcError as exc:
+                error = exc.code().name
+                raise
             finally:
                 peer.close()
+                trace.finish(
+                    status="ERROR" if error else "OK",
+                    message_text=error,
+                )
             return

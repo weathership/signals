@@ -92,9 +92,10 @@ class _Peer:
     def model_infer(self, request):
         return _frame("completion", "pong")
 
-    def model_stream(self, requests):
+    def model_stream(self, requests, metadata=None):
         if self._stream_error is not None:
             raise self._stream_error
+        self.metadata = metadata
         self.saw = next(requests)
         return iter(self._frames)
 
@@ -161,12 +162,15 @@ def test_contract_keeps_an_announced_host_and_uses_loopback_for_the_rest(tmp_pat
 def test_stream_copies_frames_and_does_not_hand_the_peer_to_the_caller() -> None:
     host = _frame("text_delta", "pong")
     opened: list[str] = []
+    ready_peer: list[_Peer] = []
 
     def open_peer(target):
         opened.append(target)
         if target.endswith(":50151"):
             return _Peer(_status(), ready=False)
-        return _Peer(_status("thinking"), frames=[host])
+        peer = _Peer(_status("thinking"), frames=[host])
+        ready_peer.append(peer)
+        return peer
 
     svc = InferenceServicer(
         seeds=["aegir.example:50151", "other.host.example:50051"],
@@ -183,6 +187,9 @@ def test_stream_copies_frames_and_does_not_hand_the_peer_to_the_caller() -> None
     assert b"50051" not in raw
     assert frames[1] is host
     assert frames[0].parameters["capability"].string_param == "thinking"
+    header = ready_peer[0].metadata[0]
+    assert header[0] == "traceparent"
+    assert header[1].startswith("00-")
 
 
 def test_a_down_peer_is_skipped_for_unary_infer() -> None:
