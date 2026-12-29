@@ -39,7 +39,8 @@ if [[ -z "$warp_ip" ]]; then
   echo "signals-iroh: CloudflareWARP has no IPv4 address" >&2
   exit 1
 fi
-port="${SIGNALS_IROH_UDP_PORT:-0}"
+# 55592 is the port the opslab laptop dials. Override with SIGNALS_IROH_UDP_PORT.
+port="${SIGNALS_IROH_UDP_PORT:-55592}"
 bind="${warp_ip}:${port}"
 
 mkdir -p "$(dirname "$LOCK")" "$(dirname "$STATE")"

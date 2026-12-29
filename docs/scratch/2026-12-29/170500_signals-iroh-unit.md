@@ -8,7 +8,7 @@ Live state: `/run/user/1001/signals-iroh.state`
 
 ```
 endpoint_id=cf7cfe0ad8037178038ed8a17c0b8c04c199573b9bed58d519c250f0735eb99a
-bind=100.96.0.4:40930
+bind=100.96.0.4:55592
 ```
 
 `devenv up` starts `processes.signals-iroh`. The unit is the membership

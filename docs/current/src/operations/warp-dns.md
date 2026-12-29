@@ -21,8 +21,9 @@ the IPv4 on `CloudflareWARP`, binds that address, and refuses to start
 without `SIGNALS_IROH_PEER_ID`. A handshake from any other endpoint id is
 closed before a stream is read. The secret and the pinned id live in
 `~/.config/signals/iroh.env`, which is not in git. The process writes
-`endpoint_id` and `bind` to `$XDG_RUNTIME_DIR/signals-iroh.state`. That
-file is the address to give the laptop. A restart may change the UDP port.
+`endpoint_id` and `bind` to `$XDG_RUNTIME_DIR/signals-iroh.state`. The UDP
+port is `55592` unless `SIGNALS_IROH_UDP_PORT` is set. That is the port the
+opslab laptop dials: `100.96.0.4:55592`.
 
 A remote peer does the opposite. It is given the Warp DNS name, resolves
 it, and dials `ip:port`. The answer has to be inside `100.96.0.0/12`.
