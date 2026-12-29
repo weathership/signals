@@ -14,6 +14,7 @@ from signals.engine.s2s import (
     advertise_host,
     advertised_head,
     configured_peers,
+    federated_peer_ids,
     is_loopback_host,
     list_named_remotes,
     local_primary_ui,
@@ -130,6 +131,24 @@ def test_server_query_surfaces_matches_status(monkeypatch) -> None:
         (s.kind, s.url) for s in local_surfaces()
     ]
     assert all("127.0.0.1" not in s.url for s in q.surfaces)
+
+
+def test_federated_peer_ids_are_every_contract_row(tmp_path: Path) -> None:
+    contract = tmp_path / "peer-contract.json"
+    contract.write_text(
+        json.dumps(
+            {
+                "peers": [
+                    {"id": "signals"},
+                    {"id": "Foundry"},
+                    {"id": ""},
+                    "not-a-row",
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert federated_peer_ids(contract) == frozenset({"signals", "foundry"})
 
 
 def test_server_query_peers_from_contract(tmp_path: Path, monkeypatch) -> None:

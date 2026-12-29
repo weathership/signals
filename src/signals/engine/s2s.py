@@ -176,17 +176,41 @@ def local_surfaces() -> list[engine_pb2.Surface]:
     return out
 
 
-def configured_peers(contract: Path | None = None) -> list[tuple[str, str]]:
-    """Lattice Engine targets from peer-contract. Skip self. Empty is honest."""
+def _contract_doc(contract: Path | None = None) -> dict:
+    """Peer-contract JSON. Empty when the file is missing or unreadable."""
     path = contract
     if path is None:
         env = (os.environ.get("SIGNALS_PEER_CONTRACT") or "").strip()
         path = Path(env) if env else repo_root() / CONTRACT
     if not path.is_file():
-        return []
+        return {}
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
+        return {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def federated_peer_ids(contract: Path | None = None) -> frozenset[str]:
+    """Every peers[].id in the peer contract. Empty when the file cannot be read.
+
+    This is the set of known federated peers. It includes this engine.
+    Lattice host:port entries are a different list (`configured_peers`).
+    """
+    ids: set[str] = set()
+    for peer in _contract_doc(contract).get("peers") or []:
+        if not isinstance(peer, dict):
+            continue
+        pid = str(peer.get("id") or "").strip().lower()
+        if pid:
+            ids.add(pid)
+    return frozenset(ids)
+
+
+def configured_peers(contract: Path | None = None) -> list[tuple[str, str]]:
+    """Lattice Engine targets from peer-contract. Skip self. Empty is honest."""
+    doc = _contract_doc(contract)
+    if not doc:
         return []
     lattice = doc.get("engine_grpc_lattice") or {}
     host = (os.environ.get("SIGNALS_LATTICE_HOST") or advertise_host()).strip()

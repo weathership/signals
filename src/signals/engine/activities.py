@@ -49,6 +49,7 @@ from signals.engine.airflow_api import AirflowClient, AirflowError
 from signals.engine.generated.zndx.engine.v1 import engine_pb2
 from signals.engine.generated.zndx.scheduler.v1 import scheduler_pb2
 from signals.engine.queue_share import ALLOWED_PEERS, GPU
+from signals.engine.s2s import federated_peer_ids
 from signals.uuidv7 import mint as mint_uuidv7
 
 log = logging.getLogger("signals.engine.activities")
@@ -458,6 +459,21 @@ class ActivityRecord:
         return a
 
 
+def posture_peers() -> frozenset[str]:
+    """Peers that may request a workload posture (Declare / Renew / Release).
+
+    Known federated peers are every ``peers[].id`` in the peer contract.
+    The standing queue-share set stays in the union so opslab, which homes
+    over Iroh and is not a contract row yet, can still declare. A missing
+    contract falls back to that standing set. Queue-share ingest does not
+    use this set.
+    """
+    known = federated_peer_ids()
+    if not known:
+        return ALLOWED_PEERS
+    return known | ALLOWED_PEERS
+
+
 class ActivityError(Exception):
     """Refusal the servicer reports in-band (accepted=false + error)."""
 
@@ -476,7 +492,7 @@ class ActivityService:
         leases: LeaseStore,
         *,
         lease_url_base: str = DEFAULT_LEASE_URL_BASE,
-        allowed_peers: frozenset[str] = ALLOWED_PEERS,
+        allowed_peers: frozenset[str] | None = None,
         poll_s: float = 5.0,
         heartbeat_s: float = 60.0,
         ended_window_s: float = 600.0,
@@ -500,7 +516,7 @@ class ActivityService:
         self._share_ingest = share_ingest
         self._mint = mint_request_id
         self.lease_url_base = lease_url_base.rstrip("/")
-        self.allowed_peers = allowed_peers
+        self.allowed_peers = posture_peers() if allowed_peers is None else allowed_peers
         self.poll_s = poll_s
         self.heartbeat_s = heartbeat_s
         self.ended_window_ns = int(ended_window_s * 1_000_000_000)
@@ -542,8 +558,8 @@ class ActivityService:
         if peer not in self.allowed_peers:
             raise ActivityError(
                 GURU_UNKNOWNPEER,
-                f"peer {peer!r} is not an allowed peer {sorted(self.allowed_peers)}; "
-                "Fix: add it to signals.engine.queue_share.ALLOWED_PEERS",
+                f"peer {peer!r} is not a known federated peer {sorted(self.allowed_peers)}; "
+                "Fix: add its id under peers[] in config/platform/peer-contract.json",
             )
 
     # ── reads ────────────────────────────────────────────────────────────────

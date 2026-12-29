@@ -31,9 +31,13 @@ GPU = "federation.zndx.org/gpu"
 DEFAULT_LIST_LIMIT = 500
 PRUNE_HORIZON_S = 24 * 3600
 PARENT_GPU_MAX = 6
+# Queue-share ingest and the workload catalog. DeclareActivity postures use
+# activities.posture_peers(), which is this set unioned with every peers[].id
+# in the peer contract. A posture is a request; this set is who may write
+# queues.yaml.
 # 2026-09-06: hermes added — its engine declares the interactive agent-rtc
 # session as a coordination Activity (and may request queue shares).
-# 2026-12-29: opslab declares over the Iroh stream it already homes on.
+# 2026-12-29: opslab homes over Iroh and is not a contract row yet.
 ALLOWED_PEERS = frozenset({"gaius", "aegir", "atelier", "signals", "hermes", "opslab"})
 # Leftover pair beside standing thinking (4). Mutually exclusive floors.
 LEFTOVER_QUEUES = frozenset(

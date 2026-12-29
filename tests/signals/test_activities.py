@@ -125,13 +125,51 @@ def _declare_req(peer="hermes", request_id="req-1", horizon_ns=2_000 * NS, **kw)
 
 
 def test_opslab_may_declare_an_activity(leases):
-    from signals.engine.queue_share import ALLOWED_PEERS
-
-    assert "opslab" in ALLOWED_PEERS
+    assert "opslab" in act.posture_peers()
     svc = _svc(FakeAirflow(), Clock(0), leases)
     rec = svc.declare(_declare_req(peer="opslab", request_id="opslab-embed"))
     assert rec.peer == "opslab"
     assert rec.postures["gaius.endpoint.thinking"] == "hold-uptime"
+
+
+def test_every_contract_peer_may_declare_a_posture(leases):
+    peers = act.posture_peers()
+    for peer in (
+        "signals",
+        "aegir",
+        "atelier",
+        "gaius",
+        "hermes",
+        "synth",
+        "semantica",
+        "optagent",
+        "signals-hardware",
+        "metabase",
+        "foundry",
+        "opslab",
+    ):
+        assert peer in peers
+    svc = _svc(FakeAirflow(), Clock(0), leases)
+    rec = svc.declare(_declare_req(peer="foundry", request_id="foundry-posture"))
+    assert rec.peer == "foundry"
+    assert rec.postures["gaius.endpoint.thinking"] == "hold-uptime"
+
+
+def test_posture_peers_union_contract_ids_with_the_standing_set(tmp_path, monkeypatch):
+    from signals.engine.queue_share import ALLOWED_PEERS
+
+    path = tmp_path / "peer-contract.json"
+    path.write_text('{"peers": [{"id": "Synth"}, {"id": ""}]}', encoding="utf-8")
+    monkeypatch.setenv("SIGNALS_PEER_CONTRACT", str(path))
+    peers = act.posture_peers()
+    assert peers == ALLOWED_PEERS | {"synth"}
+
+
+def test_posture_peers_fall_back_when_the_contract_cannot_be_read(tmp_path, monkeypatch):
+    from signals.engine.queue_share import ALLOWED_PEERS
+
+    monkeypatch.setenv("SIGNALS_PEER_CONTRACT", str(tmp_path / "missing.json"))
+    assert act.posture_peers() == ALLOWED_PEERS
 
 
 def test_declare_writes_lease_first_then_one_run_with_lease_url_and_pool(leases):
