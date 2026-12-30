@@ -132,6 +132,21 @@ def test_instruct_is_not_served_as_thinking() -> None:
     assert not hosts_capability(_status("thinking"), "instruct")
 
 
+def test_a_model_id_matches_the_hosted_model() -> None:
+    status = engine_pb2.StatusResponse(
+        project="gaius",
+        endpoints=[
+            engine_pb2.Endpoint(
+                capability="embed-5",
+                model="mistralai/Mistral-Multimodal-Embed-1B",
+                healthy=True,
+            )
+        ],
+    )
+    assert hosts_capability(status, "mistralai/Mistral-Multimodal-Embed-1B")
+    assert not hosts_capability(status, "Qwen/Qwen3.8-27B")
+
+
 def test_contract_keeps_an_announced_host_and_uses_loopback_for_the_rest(tmp_path) -> None:
     path = tmp_path / "peer-contract.json"
     path.write_text(

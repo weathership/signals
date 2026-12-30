@@ -158,7 +158,10 @@ def hosts_capability(status, capability: str) -> bool:
     if not want or status is None:
         return False
     for endpoint in status.endpoints:
-        if endpoint.capability == want and endpoint.healthy:
+        if not endpoint.healthy:
+            continue
+        # The caller may name a capability or the hosted model id.
+        if endpoint.capability == want or endpoint.model == want:
             return True
     return False
 
