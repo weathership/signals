@@ -296,6 +296,16 @@ void BuildZcfgEnergyTier0(KuduSchemaBuilder* b) {
   Col(b, "detail", KuduColumnSchema::STRING, false, Enc::PLAIN_ENCODING);
 }
 
+void BuildFmpPortfolioTier0(KuduSchemaBuilder* b) {
+  Col(b, "epoch_hour", KuduColumnSchema::INT32, true, Enc::RLE);
+  Col(b, "ts_ns", KuduColumnSchema::INT64, true, Enc::BIT_SHUFFLE);
+  Col(b, "symbol", KuduColumnSchema::STRING, true, Enc::DICT_ENCODING);
+  Col(b, "book", KuduColumnSchema::STRING, false, Enc::DICT_ENCODING);
+  Col(b, "bp", KuduColumnSchema::INT32, false, Enc::BIT_SHUFFLE);
+  Col(b, "decision", KuduColumnSchema::STRING, false, Enc::DICT_ENCODING);
+  Col(b, "as_of", KuduColumnSchema::STRING, false, Enc::DICT_ENCODING);
+}
+
 void BuildFmpEodTier0(KuduSchemaBuilder* b) {
   Col(b, "epoch_hour", KuduColumnSchema::INT32, true, Enc::RLE);
   Col(b, "ts_ns", KuduColumnSchema::INT64, true, Enc::BIT_SHUFFLE);
@@ -343,6 +353,8 @@ const std::vector<TableSpec>& Specs() {
       {"fmp_quote_tier0", BuildFmpQuoteTier0,
        {"epoch_hour", "ts_ns", "symbol"}, {"symbol"}, 2, true},
       {"fmp_eod_tier0", BuildFmpEodTier0,
+       {"epoch_hour", "ts_ns", "symbol"}, {"symbol"}, 2, true},
+      {"fmp_portfolio_tier0", BuildFmpPortfolioTier0,
        {"epoch_hour", "ts_ns", "symbol"}, {"symbol"}, 2, true},
       {"zcfg_energy_tier0", BuildZcfgEnergyTier0,
        {"epoch_hour", "ts_ns", "site", "kind"}, {"site"}, 2, true},

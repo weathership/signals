@@ -146,3 +146,31 @@ CREATE VIEW IF NOT EXISTS signals_dataproducts.fmp_quote AS
 SELECT * FROM signals_dataproducts.fmp_quote_tier0;
 CREATE VIEW IF NOT EXISTS signals_dataproducts.fmp_eod AS
 SELECT * FROM signals_dataproducts.fmp_eod_tier0;
+
+-- Paper-book marks from the Gaius portfolio cycle. Same land path as the
+-- EOD bars: impala_fdw kudu_scan INSERT, then the warehouse settle.
+CREATE TABLE IF NOT EXISTS signals_dataproducts.fmp_portfolio_tier0 (
+  epoch_hour INT,
+  ts_ns BIGINT,
+  symbol STRING,
+  book STRING,
+  bp INT,
+  decision STRING,
+  as_of STRING,
+  PRIMARY KEY (epoch_hour, ts_ns, symbol)
+)
+PARTITION BY HASH (symbol) PARTITIONS 2,
+RANGE (epoch_hour) (
+  PARTITION VALUES < 0
+)
+STORED AS KUDU
+TBLPROPERTIES (
+  'kudu.num_tablet_replicas' = '1',
+  'signals.tier' = '0',
+  'signals.range_unit' = 'day',
+  'signals.product' = 'gaius.fmp.warehouse',
+  'signals.writer' = 'gaius portfolio_cycle (impala_fdw kudu_scan)'
+);
+
+CREATE VIEW IF NOT EXISTS signals_dataproducts.fmp_portfolio AS
+SELECT * FROM signals_dataproducts.fmp_portfolio_tier0;

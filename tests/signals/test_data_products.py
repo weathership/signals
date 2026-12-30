@@ -112,6 +112,7 @@ def test_fmp_kudu_is_plain_scalar_ths() -> None:
         "fmp_earnings_tier0",
         "fmp_quote_tier0",
         "fmp_eod_tier0",
+        "fmp_portfolio_tier0",
     ):
         assert name in cc
         assert name in registry

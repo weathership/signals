@@ -42,6 +42,8 @@ INSERT INTO catalog_tables (db_name, table_name, table_type, parameters) VALUES
    '{"kudu.table_name": "impala::signals_dataproducts.fmp_quote_tier0", "kudu.master_addresses": "tinybox.dev.vista.zndx.org:7051", "signals.tier": "0", "signals.range_unit": "day", "signals.product": "gaius.fmp.warehouse"}'),
   ('signals_dataproducts', 'fmp_eod_tier0', 'KUDU',
    '{"kudu.table_name": "impala::signals_dataproducts.fmp_eod_tier0", "kudu.master_addresses": "tinybox.dev.vista.zndx.org:7051", "signals.tier": "0", "signals.range_unit": "day", "signals.product": "gaius.fmp.warehouse"}'),
+  ('signals_dataproducts', 'fmp_portfolio_tier0', 'KUDU',
+   '{"kudu.table_name": "impala::signals_dataproducts.fmp_portfolio_tier0", "kudu.master_addresses": "tinybox.dev.vista.zndx.org:7051", "signals.tier": "0", "signals.range_unit": "day", "signals.product": "gaius.fmp.warehouse", "signals.settle": "iceberg"}'),
   ('signals_dataproducts', 'zcfg_energy_tier0', 'KUDU',
    '{"kudu.table_name": "impala::signals_dataproducts.zcfg_energy_tier0", "kudu.master_addresses": "tinybox.dev.vista.zndx.org:7051", "signals.tier": "0", "signals.range_unit": "day", "signals.product": "zcfg.energy", "signals.prefix": "zcfg"}'),
   ('signals_dataproducts', 'zcfg_energy_tier1', 'ICEBERG',
