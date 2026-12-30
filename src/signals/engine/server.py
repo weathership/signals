@@ -21,6 +21,7 @@ from signals.engine.generated.zndx.engine.v1 import engine_pb2, engine_pb2_grpc
 from signals.engine.generated.zndx.scheduler.v1 import scheduler_pb2, scheduler_pb2_grpc
 from signals.engine.projection import ProjectionStore
 from signals.engine.generated.zndx.inference.v1 import inference_pb2, inference_pb2_grpc
+from signals.engine.inference_route import OIP_MAX_MESSAGE_BYTES, grpc_message_options
 from signals.engine.peer_directory import PeerDirectory
 from signals.engine.servicers.engine_status import SignalsEngineServicer
 from signals.engine.servicers.inference import InferenceServicer
@@ -174,7 +175,10 @@ def serve(cfg: EngineConfig | None = None) -> None:
     _start_control_http(cfg, workloads, leases, scheduler.activities)
     _start_telemetry_http()
 
-    server = grpc.server(futures.ThreadPoolExecutor(max_workers=16))
+    server = grpc.server(
+        futures.ThreadPoolExecutor(max_workers=16),
+        options=grpc_message_options(),
+    )
     directory = PeerDirectory(cfg.project)
     engine_pb2_grpc.add_EngineServicer_to_server(
         SignalsEngineServicer(cfg.project, yk, workloads=workloads, peers=directory),
@@ -194,10 +198,11 @@ def serve(cfg: EngineConfig | None = None) -> None:
     server.start()
     log.info(
         "signals-engine listening on %s (Engine + Scheduler + Inference + reflection); "
-        "backend=%s projection=%s",
+        "backend=%s projection=%s oip_max_message_bytes=%s",
         addr,
         cfg.yk_rest_url,
         cfg.projection_root,
+        OIP_MAX_MESSAGE_BYTES,
     )
     server.wait_for_termination()
 

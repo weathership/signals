@@ -11,6 +11,8 @@ from signals.engine.generated.zndx.engine.v1 import engine_pb2
 from signals.engine.generated.zndx.inference.v1 import inference_pb2
 from signals.engine.inference_route import (
     GURU_NOHOST,
+    OIP_MAX_MESSAGE_BYTES,
+    grpc_message_options,
     hosts_capability,
     inference_seeds,
     local_contract_targets,
@@ -267,3 +269,12 @@ def test_forwarder_source_does_not_name_the_other_inference_service() -> None:
 
     text = inspect.getsource(route) + inspect.getsource(servicer)
     assert "GRPCInferenceService" not in text
+
+
+def test_oip_message_ceiling_holds_a_sixteen_png_window() -> None:
+    """The default gRPC ceiling is 4 MiB. The first 16-PNG window was 4,471,045 bytes."""
+    assert OIP_MAX_MESSAGE_BYTES == 100 * 1024 * 1024
+    assert 4_471_045 < OIP_MAX_MESSAGE_BYTES
+    options = dict(grpc_message_options())
+    assert options["grpc.max_receive_message_length"] == OIP_MAX_MESSAGE_BYTES
+    assert options["grpc.max_send_message_length"] == OIP_MAX_MESSAGE_BYTES

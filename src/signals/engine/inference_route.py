@@ -27,6 +27,18 @@ from signals.engine.s2s import (
 
 GURU_NOHOST = "#OIP.00000001.NOHOST"
 PROBE_TIMEOUT_S = 2.0
+# gRPC's default ceiling is 4 MiB. A 16-PNG window is larger than that.
+# The Gaius engine already accepts 100 MiB. This hop uses the same ceiling
+# on the server that receives the laptop and on the channel that forwards.
+OIP_MAX_MESSAGE_BYTES = 100 * 1024 * 1024
+
+
+def grpc_message_options() -> tuple[tuple[str, int], ...]:
+    """Send and receive ceiling for one OIP message, both directions."""
+    return (
+        ("grpc.max_send_message_length", OIP_MAX_MESSAGE_BYTES),
+        ("grpc.max_receive_message_length", OIP_MAX_MESSAGE_BYTES),
+    )
 
 _MISS = frozenset(
     {
@@ -194,7 +206,7 @@ class GrpcPeer:
         self._probe_timeout_s = probe_timeout_s
         self._channel = grpc.insecure_channel(
             target,
-            options=(("grpc.enable_http_proxy", 0),),
+            options=(("grpc.enable_http_proxy", 0), *grpc_message_options()),
         )
         self._engine = engine_pb2_grpc.EngineStub(self._channel)
         self._inference = inference_pb2_grpc.InferenceStub(self._channel)
