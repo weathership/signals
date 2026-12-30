@@ -73,6 +73,25 @@ if command -v psql >/dev/null 2>&1; then
 
   run_psql "$MF_DB_NAME" -c "GRANT ALL ON SCHEMA public TO $MF_DB_USER" 2>/dev/null || true
   info "Postgres ready ($MF_DB_NAME / $MF_DB_USER)"
+
+  # Pods dial the node IP. They are Signals clients of Signals Postgres,
+  # not a hostNetwork share with another project's process.
+  HBA="${PGDATA:-$ROOT/.devenv/state/postgres}/pg_hba.conf"
+  RULE="host ${MF_DB_NAME} ${MF_DB_USER} 10.42.0.0/16 trust"
+  if [[ -f "$HBA" ]] && ! grep -qF "$RULE" "$HBA"; then
+    echo "$RULE" >> "$HBA"
+    info "pg_hba: $RULE"
+  fi
+  CONF="${PGDATA:-$ROOT/.devenv/state/postgres}/postgresql.conf"
+  PGDIR="${PGDATA:-$ROOT/.devenv/state/postgres}"
+  if [[ -f "$CONF" ]] && ! grep -q "^listen_addresses *= *'[^']*${NODE_IP}" "$CONF"; then
+    sed -i "s/^listen_addresses.*/listen_addresses = '127.0.0.1,${NODE_IP}'/" "$CONF"
+    if command -v pg_ctl >/dev/null 2>&1; then
+      pg_ctl -D "$PGDIR" restart -m fast || true
+    fi
+  elif command -v pg_ctl >/dev/null 2>&1; then
+    pg_ctl -D "$PGDIR" reload || true
+  fi
 else
   info "WARN: psql not found — ensure DB $MF_DB_NAME exists manually"
 fi

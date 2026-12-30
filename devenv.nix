@@ -523,7 +523,11 @@ in
     ];
     port = 5455;
     settings = {
-      listen_addresses = lib.mkForce "127.0.0.1";
+      # 127.0.0.1 for host clients. 192.168.1.55 so ns/metaflow can reach
+      # this devenv through the signals-postgres Service without sharing
+      # the host network namespace with vLLM or Foundry. pg_hba still
+      # rejects every user except metaflow from the pod CIDR.
+      listen_addresses = lib.mkForce "127.0.0.1,192.168.1.55";
       shared_preload_libraries = "age,pg_cron";
       "cron.database_name" = "signals";
     };
