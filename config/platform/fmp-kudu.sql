@@ -193,6 +193,8 @@ CREATE TABLE IF NOT EXISTS signals_dataproducts.aperture_schema_tier0 (
   manchester STRING,
   narrative STRING,
   salience DOUBLE,
+  prev_path STRING,
+  next_path STRING,
   PRIMARY KEY (epoch_hour, ts_ns, individual_iri)
 )
 PARTITION BY HASH (individual_iri) PARTITIONS 2,

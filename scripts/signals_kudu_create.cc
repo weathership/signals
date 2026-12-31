@@ -324,6 +324,8 @@ void BuildApertureSchemaTier0(KuduSchemaBuilder* b) {
   Col(b, "manchester", KuduColumnSchema::STRING, false, Enc::PLAIN_ENCODING);
   Col(b, "narrative", KuduColumnSchema::STRING, false, Enc::PLAIN_ENCODING);
   Col(b, "salience", KuduColumnSchema::DOUBLE, false, Enc::BIT_SHUFFLE);
+  Col(b, "prev_path", KuduColumnSchema::STRING, false, Enc::PLAIN_ENCODING);
+  Col(b, "next_path", KuduColumnSchema::STRING, false, Enc::PLAIN_ENCODING);
 }
 
 void BuildFmpEodTier0(KuduSchemaBuilder* b) {
