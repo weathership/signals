@@ -119,6 +119,8 @@ def test_fmp_kudu_is_plain_scalar_ths() -> None:
         assert name in registry
         assert name in shape
     assert "impala_fdw kudu_scan" in cc
+    assert "AddMissingColumns" in cc
+    assert "alt->AddColumn" in cc
     assert "announced" in cc
     assert "schema-apply" in shape.lower() or "impyla" in shape.lower()
 

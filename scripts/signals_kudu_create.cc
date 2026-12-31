@@ -425,6 +425,38 @@ Status AddDayRanges(KuduClient* client, const std::string& table,
   return Status::OK();
 }
 
+/* Existing tablets keep their rows. Columns added to the spec after the
+ * first create are applied here. impala_fdw_exec cannot add a column. */
+Status AddMissingColumns(KuduClient* client, const std::string& full,
+                         const TableSpec& spec, const KuduSchema& live) {
+  KuduSchemaBuilder b;
+  spec.build(&b);
+  b.SetPrimaryKey(spec.pk);
+  KuduSchema desired;
+  Status built = b.Build(&desired);
+  if (!built.ok()) return built;
+  KuduTableAlterer* alt = nullptr;
+  int added = 0;
+  for (size_t i = 0; i < desired.num_columns(); ++i) {
+    KuduColumnSchema col = desired.Column(i);
+    if (live.HasColumn(col.name(), nullptr)) continue;
+    if (alt == nullptr) alt = client->NewTableAlterer(full);
+    KuduColumnSpec* c = alt->AddColumn(col.name())->Type(col.type());
+    if (col.is_nullable()) {
+      c->Nullable();
+    } else {
+      c->NotNull();
+    }
+    ++added;
+  }
+  if (alt == nullptr) return Status::OK();
+  Status altered = alt->Alter();
+  delete alt;
+  if (!altered.ok()) return altered;
+  std::cout << "added " << added << " column(s) on " << full << "\n";
+  return Status::OK();
+}
+
 int CreateOne(KuduClient* client, const TableSpec& spec, int hour) {
   const std::string full = std::string(kPrefix) + spec.name;
 
@@ -435,15 +467,20 @@ int CreateOne(KuduClient* client, const TableSpec& spec, int hour) {
     return 1;
   }
   if (exists) {
-    if (!spec.ranged) {
-      std::cout << "exists " << spec.name << " (reference, no ranges)\n";
-      return 0;
-    }
     shared_ptr<KuduTable> table;
     s = client->OpenTable(full, &table);
     if (!s.ok()) {
       std::cerr << kGuru << " open " << spec.name << ": " << s.ToString() << "\n";
       return 1;
+    }
+    s = AddMissingColumns(client, full, spec, table->schema());
+    if (!s.ok()) {
+      std::cerr << kGuru << " add-column " << spec.name << ": " << s.ToString() << "\n";
+      return 1;
+    }
+    if (!spec.ranged) {
+      std::cout << "exists " << spec.name << " (reference, no ranges)\n";
+      return 0;
     }
     s = AddDayRanges(client, full, table->schema(), hour);
     if (!s.ok()) {
