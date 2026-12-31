@@ -306,6 +306,26 @@ void BuildFmpPortfolioTier0(KuduSchemaBuilder* b) {
   Col(b, "as_of", KuduColumnSchema::STRING, false, Enc::DICT_ENCODING);
 }
 
+// Verified attention-schema individuals. Gaius writers INSERT through
+// Postgres impala_fdw kudu_scan. Foundry reads the Iceberg copy.
+void BuildApertureSchemaTier0(KuduSchemaBuilder* b) {
+  Col(b, "epoch_hour", KuduColumnSchema::INT32, true, Enc::RLE);
+  Col(b, "ts_ns", KuduColumnSchema::INT64, true, Enc::BIT_SHUFFLE);
+  Col(b, "individual_iri", KuduColumnSchema::STRING, true, Enc::PLAIN_ENCODING);
+  Col(b, "class_iri", KuduColumnSchema::STRING, false, Enc::PLAIN_ENCODING);
+  Col(b, "relation_iri", KuduColumnSchema::STRING, false, Enc::PLAIN_ENCODING);
+  Col(b, "object_iri", KuduColumnSchema::STRING, false, Enc::PLAIN_ENCODING);
+  Col(b, "valid_from", KuduColumnSchema::STRING, false, Enc::DICT_ENCODING);
+  Col(b, "valid_to", KuduColumnSchema::STRING, false, Enc::DICT_ENCODING);
+  Col(b, "source_slice_id", KuduColumnSchema::STRING, false, Enc::DICT_ENCODING);
+  Col(b, "buffer", KuduColumnSchema::STRING, false, Enc::DICT_ENCODING);
+  Col(b, "proof_count", KuduColumnSchema::INT32, false, Enc::RLE);
+  Col(b, "hermit", KuduColumnSchema::STRING, false, Enc::DICT_ENCODING);
+  Col(b, "manchester", KuduColumnSchema::STRING, false, Enc::PLAIN_ENCODING);
+  Col(b, "narrative", KuduColumnSchema::STRING, false, Enc::PLAIN_ENCODING);
+  Col(b, "salience", KuduColumnSchema::DOUBLE, false, Enc::BIT_SHUFFLE);
+}
+
 void BuildFmpEodTier0(KuduSchemaBuilder* b) {
   Col(b, "epoch_hour", KuduColumnSchema::INT32, true, Enc::RLE);
   Col(b, "ts_ns", KuduColumnSchema::INT64, true, Enc::BIT_SHUFFLE);
@@ -356,6 +376,8 @@ const std::vector<TableSpec>& Specs() {
        {"epoch_hour", "ts_ns", "symbol"}, {"symbol"}, 2, true},
       {"fmp_portfolio_tier0", BuildFmpPortfolioTier0,
        {"epoch_hour", "ts_ns", "symbol"}, {"symbol"}, 2, true},
+      {"aperture_schema_tier0", BuildApertureSchemaTier0,
+       {"epoch_hour", "ts_ns", "individual_iri"}, {"individual_iri"}, 2, true},
       {"zcfg_energy_tier0", BuildZcfgEnergyTier0,
        {"epoch_hour", "ts_ns", "site", "kind"}, {"site"}, 2, true},
       {"hardware_inventory_tier0", BuildHardwareInventoryTier0,

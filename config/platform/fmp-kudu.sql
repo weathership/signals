@@ -174,3 +174,38 @@ TBLPROPERTIES (
 
 CREATE VIEW IF NOT EXISTS signals_dataproducts.fmp_portfolio AS
 SELECT * FROM signals_dataproducts.fmp_portfolio_tier0;
+
+-- Attention-schema individuals. Gaius INSERT is impala_fdw kudu_scan.
+-- Foundry reads the Iceberg copy gaius.aperture.schema, not this tablet.
+CREATE TABLE IF NOT EXISTS signals_dataproducts.aperture_schema_tier0 (
+  epoch_hour INT,
+  ts_ns BIGINT,
+  individual_iri STRING,
+  class_iri STRING,
+  relation_iri STRING,
+  object_iri STRING,
+  valid_from STRING,
+  valid_to STRING,
+  source_slice_id STRING,
+  buffer STRING,
+  proof_count INT,
+  hermit STRING,
+  manchester STRING,
+  narrative STRING,
+  salience DOUBLE,
+  PRIMARY KEY (epoch_hour, ts_ns, individual_iri)
+)
+PARTITION BY HASH (individual_iri) PARTITIONS 2,
+RANGE (epoch_hour) (
+  PARTITION VALUES < 0
+)
+STORED AS KUDU
+TBLPROPERTIES (
+  'kudu.num_tablet_replicas' = '1',
+  'signals.tier' = '0',
+  'signals.range_unit' = 'day',
+  'signals.product' = 'gaius.aperture.schema',
+  'signals.settle' = 'iceberg',
+  'signals.consumer' = 'foundry',
+  'signals.writer' = 'gaius ontology_buffer (impala_fdw kudu_scan)'
+);
