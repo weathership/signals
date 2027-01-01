@@ -96,6 +96,35 @@ def test_parquet_keeps_the_protobuf_fields() -> None:
     assert attrs["openinference.span.kind"] == "TOOL"
     assert attrs["tool.name"] == "list_buffer"
     assert spans[0]["trace_id"] == bytes.fromhex("ab" * 16)
+    assert spans[0]["kind"] == "SPAN_KIND_INTERNAL"
+    assert "events" in spans[0]
+    assert "links" in spans[0]
+    assert "trace_state" in spans[0]
+
+
+def test_parquet_schema_comes_from_the_descriptor() -> None:
+    import pyarrow.parquet as pq
+    from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
+        ExportTraceServiceRequest,
+    )
+
+    from signals.ops.prime_trace import pa_buffer
+    from signals.ops.proto_parquet import schema_for
+
+    payload = encode_parquet([_span()])
+    written = pq.read_schema(pa_buffer(payload))
+    derived = schema_for(ExportTraceServiceRequest.DESCRIPTOR)
+    assert written.field("resource_spans").metadata[b"PARQUET:field_id"] == b"1"
+    span = (
+        derived.field("resource_spans").type.value_type
+        .field("scope_spans").type.value_type
+        .field("spans").type.value_type
+    )
+    names = [span.field(i).name for i in range(span.num_fields)]
+    assert names == [field.name for field in ExportTraceServiceRequest.DESCRIPTOR.fields_by_name["resource_spans"].message_type.fields_by_name["scope_spans"].message_type.fields_by_name["spans"].message_type.fields]
+    metadata = pq.read_metadata(pa_buffer(payload)).metadata
+    assert metadata[b"parquet.proto.class"] == b"opentelemetry.proto.collector.trace.v1.ExportTraceServiceRequest"
+    assert metadata[b"parquet.proto.writeSpecsCompliant"] == b"true"
 
 
 def test_index_row_points_at_the_parquet() -> None:

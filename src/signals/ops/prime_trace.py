@@ -1,9 +1,9 @@
 """Prime-agent trajectories as Phoenix OTLP, stored in Parquet.
 
 Phoenix ingests ``ExportTraceServiceRequest`` protobuf. The warehouse
-object is that same message written as Parquet: each protobuf field is a
-Parquet column, and repeated fields are lists. Foundry reads Parquet.
-``prime_trace_tier1`` holds the URI of that object.
+object is that message written as Parquet by the parquet-protobuf
+mapping: the schema comes from the message descriptor. Foundry reads
+Parquet. ``prime_trace_tier1`` holds the URI of that object.
 
 One finished prime-agent prompt is one object:
 
@@ -122,128 +122,11 @@ def encode_request(spans: list[dict[str, Any]]) -> bytes:
     return request.SerializeToString()
 
 
-def _any_value():
-    import pyarrow as pa
-
-    return pa.struct(
-        [
-            ("string_value", pa.string()),
-            ("bool_value", pa.bool_()),
-            ("int_value", pa.int64()),
-            ("double_value", pa.float64()),
-            ("bytes_value", pa.binary()),
-        ]
-    )
-
-
-def _key_value():
-    import pyarrow as pa
-
-    return pa.struct([("key", pa.string()), ("value", _any_value())])
-
-
-def parquet_schema():
-    """Parquet schema whose columns are the ExportTraceServiceRequest fields."""
-    import pyarrow as pa
-
-    span = pa.struct(
-        [
-            ("trace_id", pa.binary()),
-            ("span_id", pa.binary()),
-            ("parent_span_id", pa.binary()),
-            ("name", pa.string()),
-            ("kind", pa.int32()),
-            ("start_time_unix_nano", pa.int64()),
-            ("end_time_unix_nano", pa.int64()),
-            ("attributes", pa.list_(_key_value())),
-            (
-                "status",
-                pa.struct([("message", pa.string()), ("code", pa.int32())]),
-            ),
-        ]
-    )
-    scope_spans = pa.struct(
-        [
-            (
-                "scope",
-                pa.struct([("name", pa.string()), ("version", pa.string())]),
-            ),
-            ("spans", pa.list_(span)),
-        ]
-    )
-    resource_spans = pa.struct(
-        [
-            ("resource", pa.struct([("attributes", pa.list_(_key_value()))])),
-            ("scope_spans", pa.list_(scope_spans)),
-        ]
-    )
-    return pa.schema([("resource_spans", pa.list_(resource_spans))])
-
-
-def _attribute_row(item) -> dict:
-    value = item.value
-    kind = value.WhichOneof("value")
-    stored = {
-        "string_value": None,
-        "bool_value": None,
-        "int_value": None,
-        "double_value": None,
-        "bytes_value": None,
-    }
-    if kind in stored:
-        stored[kind] = getattr(value, kind)
-    elif kind:
-        stored["string_value"] = str(getattr(value, kind))
-    return {"key": item.key, "value": stored}
-
-
 def encode_parquet(spans: list[dict]) -> bytes:
-    """Write the OTLP request as Parquet. Field names are the protobuf names."""
-    import pyarrow as pa
-    import pyarrow.parquet as pq
+    """Write the OTLP request as Parquet. The schema comes from the descriptor."""
+    from signals.ops.proto_parquet import write_messages
 
-    request = decode_request(encode_request(spans))
-    resource_spans = []
-    for resource in request.resource_spans:
-        scopes = []
-        for scope in resource.scope_spans:
-            scopes.append(
-                {
-                    "scope": {
-                        "name": scope.scope.name,
-                        "version": scope.scope.version,
-                    },
-                    "spans": [
-                        {
-                            "trace_id": span.trace_id,
-                            "span_id": span.span_id,
-                            "parent_span_id": span.parent_span_id,
-                            "name": span.name,
-                            "kind": int(span.kind),
-                            "start_time_unix_nano": int(span.start_time_unix_nano),
-                            "end_time_unix_nano": int(span.end_time_unix_nano),
-                            "attributes": [_attribute_row(item) for item in span.attributes],
-                            "status": {
-                                "message": span.status.message,
-                                "code": int(span.status.code),
-                            },
-                        }
-                        for span in scope.spans
-                    ],
-                }
-            )
-        resource_spans.append(
-            {
-                "resource": {
-                    "attributes": [_attribute_row(item) for item in resource.resource.attributes]
-                },
-                "scope_spans": scopes,
-            }
-        )
-    table = pa.Table.from_pylist([{"resource_spans": resource_spans}], schema=parquet_schema())
-    sink = pa.BufferOutputStream()
-    pq.write_table(table, sink, compression="zstd")
-    return sink.getvalue().to_pybytes()
+    return write_messages([decode_request(encode_request(spans))])
 
 
 def read_parquet(payload: bytes):
