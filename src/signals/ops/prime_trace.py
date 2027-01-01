@@ -1,12 +1,13 @@
-"""Prime-agent trajectories as Phoenix OTLP protobuf.
+"""Prime-agent trajectories as Phoenix OTLP, stored in Parquet.
 
-Phoenix ingests ``ExportTraceServiceRequest`` (``application/x-protobuf``)
-whose spans carry OpenInference attributes. The warehouse object is that
-protobuf. ``prime_trace_tier1`` holds the URI, not the trajectory body.
+Phoenix ingests ``ExportTraceServiceRequest`` protobuf. The warehouse
+object is that same message written as Parquet: each protobuf field is a
+Parquet column, and repeated fields are lists. Foundry reads Parquet.
+``prime_trace_tier1`` holds the URI of that object.
 
 One finished prime-agent prompt is one object:
 
-``s3://signals-dataproducts/gaius/traces/gaius.prime.trace/{trace_id}/trace.otlp.pb``
+``s3://signals-dataproducts/gaius/traces/gaius.prime.trace/{trace_id}/trace.parquet``
 """
 
 from __future__ import annotations
@@ -35,11 +36,11 @@ COLUMNS: list[tuple[str, str, bool, str]] = [
     ("session_id", "string", True, "ACP session id"),
     ("agent", "string", True, "prime-agent"),
     ("surface", "string", True, "forge, kb, or acp"),
-    ("span_count", "long", True, "spans in the protobuf"),
+    ("span_count", "long", True, "spans in the parquet trajectory"),
     ("start_time", "string", True, "UTC RFC3339"),
     ("end_time", "string", True, "UTC RFC3339"),
     ("status_code", "string", True, "OK or ERROR"),
-    ("s3_uri", "string", True, "OTLP ExportTraceServiceRequest protobuf"),
+    ("s3_uri", "string", True, "Parquet of the OTLP ExportTraceServiceRequest"),
     ("project", "string", True, "warehouse project; gaius"),
     ("product", "string", True, "gaius.prime.trace"),
 ]
@@ -48,7 +49,7 @@ _test_sink: list[dict[str, Any]] | None = None
 
 
 def object_key(trace_id: str) -> str:
-    return f"gaius/traces/{PRODUCT}/{trace_id}/trace.otlp.pb"
+    return f"gaius/traces/{PRODUCT}/{trace_id}/trace.parquet"
 
 
 def object_uri(trace_id: str) -> str:
@@ -119,6 +120,147 @@ def encode_request(spans: list[dict[str, Any]]) -> bytes:
         ]
     )
     return request.SerializeToString()
+
+
+def _any_value():
+    import pyarrow as pa
+
+    return pa.struct(
+        [
+            ("string_value", pa.string()),
+            ("bool_value", pa.bool_()),
+            ("int_value", pa.int64()),
+            ("double_value", pa.float64()),
+            ("bytes_value", pa.binary()),
+        ]
+    )
+
+
+def _key_value():
+    import pyarrow as pa
+
+    return pa.struct([("key", pa.string()), ("value", _any_value())])
+
+
+def parquet_schema():
+    """Parquet schema whose columns are the ExportTraceServiceRequest fields."""
+    import pyarrow as pa
+
+    span = pa.struct(
+        [
+            ("trace_id", pa.binary()),
+            ("span_id", pa.binary()),
+            ("parent_span_id", pa.binary()),
+            ("name", pa.string()),
+            ("kind", pa.int32()),
+            ("start_time_unix_nano", pa.int64()),
+            ("end_time_unix_nano", pa.int64()),
+            ("attributes", pa.list_(_key_value())),
+            (
+                "status",
+                pa.struct([("message", pa.string()), ("code", pa.int32())]),
+            ),
+        ]
+    )
+    scope_spans = pa.struct(
+        [
+            (
+                "scope",
+                pa.struct([("name", pa.string()), ("version", pa.string())]),
+            ),
+            ("spans", pa.list_(span)),
+        ]
+    )
+    resource_spans = pa.struct(
+        [
+            ("resource", pa.struct([("attributes", pa.list_(_key_value()))])),
+            ("scope_spans", pa.list_(scope_spans)),
+        ]
+    )
+    return pa.schema([("resource_spans", pa.list_(resource_spans))])
+
+
+def _attribute_row(item) -> dict:
+    value = item.value
+    kind = value.WhichOneof("value")
+    stored = {
+        "string_value": None,
+        "bool_value": None,
+        "int_value": None,
+        "double_value": None,
+        "bytes_value": None,
+    }
+    if kind in stored:
+        stored[kind] = getattr(value, kind)
+    elif kind:
+        stored["string_value"] = str(getattr(value, kind))
+    return {"key": item.key, "value": stored}
+
+
+def encode_parquet(spans: list[dict]) -> bytes:
+    """Write the OTLP request as Parquet. Field names are the protobuf names."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    request = decode_request(encode_request(spans))
+    resource_spans = []
+    for resource in request.resource_spans:
+        scopes = []
+        for scope in resource.scope_spans:
+            scopes.append(
+                {
+                    "scope": {
+                        "name": scope.scope.name,
+                        "version": scope.scope.version,
+                    },
+                    "spans": [
+                        {
+                            "trace_id": span.trace_id,
+                            "span_id": span.span_id,
+                            "parent_span_id": span.parent_span_id,
+                            "name": span.name,
+                            "kind": int(span.kind),
+                            "start_time_unix_nano": int(span.start_time_unix_nano),
+                            "end_time_unix_nano": int(span.end_time_unix_nano),
+                            "attributes": [_attribute_row(item) for item in span.attributes],
+                            "status": {
+                                "message": span.status.message,
+                                "code": int(span.status.code),
+                            },
+                        }
+                        for span in scope.spans
+                    ],
+                }
+            )
+        resource_spans.append(
+            {
+                "resource": {
+                    "attributes": [_attribute_row(item) for item in resource.resource.attributes]
+                },
+                "scope_spans": scopes,
+            }
+        )
+    table = pa.Table.from_pylist([{"resource_spans": resource_spans}], schema=parquet_schema())
+    sink = pa.BufferOutputStream()
+    pq.write_table(table, sink, compression="zstd")
+    return sink.getvalue().to_pybytes()
+
+
+def read_parquet(payload: bytes):
+    """The one ExportTraceServiceRequest row stored in the Parquet object."""
+    import pyarrow.parquet as pq
+
+    table = pq.read_table(pa_buffer(payload))
+    rows = table.to_pylist()
+    if len(rows) != 1:
+        raise RuntimeError(f"{GURU_NOWRITE} parquet trajectory is not one request")
+    return rows[0]
+
+
+def pa_buffer(payload: bytes):
+    import pyarrow as pa
+
+    return pa.BufferReader(payload)
 
 
 def decode_request(payload: bytes):
@@ -200,7 +342,7 @@ def _put_object(key: str, payload: bytes) -> str:
         Bucket=bucket,
         Key=key,
         Body=payload,
-        ContentType="application/x-protobuf",
+        ContentType="application/vnd.apache.parquet",
     )
     return f"s3://{bucket}/{key}"
 
@@ -229,8 +371,8 @@ def _trace_python() -> str:
 
 
 def land(spans: list[dict[str, Any]], row: dict[str, Any]) -> str:
-    """Write the protobuf and the index row. Raises when either write fails."""
-    payload = encode_request(spans)
+    """Write the Parquet trajectory and the index row. Raises when either write fails."""
+    payload = encode_parquet(spans)
     if os.environ.get("PYTEST_CURRENT_TEST"):
         if _test_sink is not None:
             _test_sink.append({"row": row, "payload": payload})
@@ -278,7 +420,7 @@ def main() -> None:
     body = json.load(sys.stdin)
     spans = body["spans"]
     row = body["row"]
-    payload = encode_request(spans)
+    payload = encode_parquet(spans)
     uri = _put_object(object_key(str(row["trace_id"])), payload)
     row = dict(row)
     row["s3_uri"] = uri

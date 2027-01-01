@@ -44,7 +44,8 @@ ACTIVATION_LABEL_TABLE = "clt_activation_label_tier1"
 # OpenInference spans for one inference call. Not a Kudu twin: the engine
 # appends a finished call here. Hot token deltas are not rows.
 INFERENCE_SPAN_TABLE = "inference_span_tier1"
-# Prime-agent trajectories. The row points at an OTLP protobuf object.
+# Prime-agent trajectories. The row points at a Parquet object whose
+# columns are the OTLP ExportTraceServiceRequest protobuf fields.
 PRIME_TRACE_TABLE = "prime_trace_tier1"
 
 _TABLE_PROPERTIES = {
@@ -372,9 +373,9 @@ def register_inference_span_table(catalog: "Catalog | None" = None) -> str:
 def register_prime_trace_table(catalog: "Catalog | None" = None) -> str:
     """Idempotent Polaris create of prime_trace_tier1.
 
-    Each row names one prime-agent trajectory. The trajectory itself is the
-    Phoenix OTLP protobuf at s3_uri. Impala Iceberg DDL is not used
-    (#SL.00000027.SCHEMA2).
+    Each row names one prime-agent trajectory. The trajectory itself is
+    Parquet at s3_uri, with the OTLP protobuf fields as columns. Impala
+    Iceberg DDL is not used (#SL.00000027.SCHEMA2).
     """
     from pyiceberg.exceptions import NoSuchTableError, TableAlreadyExistsError
 
