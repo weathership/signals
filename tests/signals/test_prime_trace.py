@@ -127,6 +127,61 @@ def test_parquet_schema_comes_from_the_descriptor() -> None:
     assert metadata[b"parquet.proto.writeSpecsCompliant"] == b"true"
 
 
+def test_nested_anyvalue_stays_a_group() -> None:
+    from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
+        ExportTraceServiceRequest,
+    )
+
+    from signals.ops.prime_trace import decode_request, encode_request, pa_buffer, read_parquet
+    from signals.ops.proto_parquet import write_messages
+
+    request = decode_request(encode_request([_span()]))
+    span = request.resource_spans[0].scope_spans[0].spans[0]
+    nested = span.attributes.add()
+    nested.key = "tool.parameters"
+    nested.value.kvlist_value.values.add(key="buffer", value=AnyValueString("prospects"))
+    payload = write_messages([request])
+    row = read_parquet(payload)
+    value = row["resource_spans"][0]["scope_spans"][0]["spans"][0]["attributes"][-1]["value"]
+    assert isinstance(value["kvlist_value"], dict)
+    inner = value["kvlist_value"]["values"][0]
+    assert inner["key"] == "buffer"
+    assert inner["value"]["string_value"] == "prospects"
+    metadata = __import__("pyarrow.parquet").parquet.read_metadata(pa_buffer(payload)).metadata
+    assert metadata[b"otel.attribute_value_depth"] == b"2"
+    assert metadata[b"otel.attribute_value_depth_limit"] == b"64"
+
+
+def AnyValueString(text: str):
+    from opentelemetry.proto.common.v1.common_pb2 import AnyValue
+
+    return AnyValue(string_value=text)
+
+
+def test_anyvalue_past_the_otel_limit_is_refused() -> None:
+    from opentelemetry.proto.common.v1.common_pb2 import AnyValue
+    from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
+        ExportTraceServiceRequest,
+    )
+
+    from signals.ops.prime_trace import decode_request, encode_request
+    from signals.ops.proto_parquet import write_messages
+
+    request = decode_request(encode_request([_span()]))
+    span = request.resource_spans[0].scope_spans[0].spans[0]
+    value = span.attributes.add(key="deep").value
+    cursor = value
+    for _ in range(65):
+        cursor = cursor.array_value.values.add()
+    cursor.string_value = "too deep"
+    try:
+        write_messages([request])
+    except RuntimeError as exc:
+        assert "64" in str(exc)
+    else:
+        raise AssertionError("depth past the OTLP limit was written")
+
+
 def test_index_row_points_at_the_parquet() -> None:
     start = datetime(2027, 1, 1, 20, 0, tzinfo=timezone.utc)
     row = index_row(

@@ -16,6 +16,10 @@ from typing import Any
 
 MAX_RECURSION = 5
 SPECS_COMPLIANT = True
+# OpenTelemetry AttributeValueDepthLimit. Phoenix decodes nested AnyValue
+# arrays and maps; the default SDK limit is 64.
+ANYVALUE_DEPTH_LIMIT = 64
+ANYVALUE = "opentelemetry.proto.common.v1.AnyValue"
 
 # google.protobuf.descriptor.FieldDescriptor type numbers.
 _TYPE_DOUBLE = 1
@@ -134,6 +138,7 @@ def row_for(message, schema, *, max_recursion: int = MAX_RECURSION) -> dict[str,
     return {
         field.name: _value(message, field, schema.field(field.name).type)
         for field in message.DESCRIPTOR.fields
+        if schema.get_field_index(field.name) >= 0
     }
 
 
@@ -173,22 +178,134 @@ def _scalar(value, field, arrow_type):
     return value
 
 
+def anyvalue_depth(message) -> int:
+    """Deepest OTLP AnyValue in this message. A scalar value is depth 1."""
+    deepest = 0
+    descriptor = message.DESCRIPTOR
+    if descriptor.full_name == ANYVALUE:
+        which = message.WhichOneof("value")
+        if which == "array_value":
+            inner = [anyvalue_depth(item) for item in message.array_value.values]
+            return 1 + (max(inner) if inner else 0)
+        if which == "kvlist_value":
+            inner = [anyvalue_depth(item.value) for item in message.kvlist_value.values]
+            return 1 + (max(inner) if inner else 0)
+        return 1
+    for field in descriptor.fields:
+        if field.type != _TYPE_MESSAGE:
+            continue
+        if field.is_repeated and not _is_map(field):
+            for item in getattr(message, field.name):
+                deepest = max(deepest, anyvalue_depth(item))
+        elif _is_map(field):
+            mapping = getattr(message, field.name)
+            value_field = field.message_type.fields_by_name["value"]
+            if value_field.type == _TYPE_MESSAGE:
+                for key in mapping:
+                    deepest = max(deepest, anyvalue_depth(mapping[key]))
+        elif message.HasField(field.name):
+            deepest = max(deepest, anyvalue_depth(getattr(message, field.name)))
+    return deepest
+
+
+def _anyvalue_type(depth: int):
+    """AnyValue expanded through ``depth`` array and map levels. Never bytes."""
+    import pyarrow as pa
+
+    fields = [
+        pa.field("string_value", pa.string(), nullable=True, metadata=_field_id(1)),
+        pa.field("bool_value", pa.bool_(), nullable=True, metadata=_field_id(2)),
+        pa.field("int_value", pa.int64(), nullable=True, metadata=_field_id(3)),
+        pa.field("double_value", pa.float64(), nullable=True, metadata=_field_id(4)),
+        pa.field("bytes_value", pa.binary(), nullable=True, metadata=_field_id(7)),
+    ]
+    if depth >= 1:
+        child = _anyvalue_type(depth - 1) if depth > 1 else pa.struct([
+            pa.field("string_value", pa.string(), nullable=True, metadata=_field_id(1)),
+            pa.field("bool_value", pa.bool_(), nullable=True, metadata=_field_id(2)),
+            pa.field("int_value", pa.int64(), nullable=True, metadata=_field_id(3)),
+            pa.field("double_value", pa.float64(), nullable=True, metadata=_field_id(4)),
+            pa.field("bytes_value", pa.binary(), nullable=True, metadata=_field_id(7)),
+        ])
+        array = pa.struct([
+            pa.field(
+                "values",
+                pa.list_(pa.field("element", child, nullable=True)),
+                nullable=True,
+                metadata=_field_id(1),
+            )
+        ])
+        kv = pa.struct([
+            pa.field("key", pa.string(), nullable=True, metadata=_field_id(1)),
+            pa.field("value", child, nullable=True, metadata=_field_id(2)),
+        ])
+        kvlist = pa.struct([
+            pa.field(
+                "values",
+                pa.list_(pa.field("element", kv, nullable=True)),
+                nullable=True,
+                metadata=_field_id(1),
+            )
+        ])
+        fields.insert(4, pa.field("array_value", array, nullable=True, metadata=_field_id(5)))
+        fields.insert(5, pa.field("kvlist_value", kvlist, nullable=True, metadata=_field_id(6)))
+    return pa.struct(fields)
+
+
+def schema_for_trace(message):
+    """Parquet schema for one OTLP request, expanded to the AnyValue depth it uses."""
+    import pyarrow as pa
+
+    depth = max(1, anyvalue_depth(message))
+    if depth > ANYVALUE_DEPTH_LIMIT:
+        raise RuntimeError(
+            f"OTLP AnyValue depth {depth} exceeds the OpenTelemetry limit {ANYVALUE_DEPTH_LIMIT}"
+        )
+    return pa.schema(
+        [_trace_field(field, depth) for field in message.DESCRIPTOR.fields]
+    ), depth
+
+
+def _trace_field(field, depth: int):
+    import pyarrow as pa
+
+    if field.type == _TYPE_MESSAGE:
+        if field.message_type.full_name == ANYVALUE:
+            value_type = _anyvalue_type(depth)
+        else:
+            value_type = pa.struct(
+                [_trace_field(child, depth) for child in field.message_type.fields]
+            )
+    else:
+        value_type = _primitive(field)
+    if field.is_repeated and not _is_map(field):
+        value_type = pa.list_(pa.field("element", value_type, nullable=True))
+    return pa.field(field.name, value_type, nullable=True, metadata=_field_id(field.number))
+
+
 def write_messages(messages: list, *, max_recursion: int = MAX_RECURSION) -> bytes:
-    """Parquet bytes for these protobuf messages. The schema comes from the descriptor."""
+    """Parquet bytes for these OTLP messages. Nested AnyValue stays a group."""
     import pyarrow as pa
     import pyarrow.parquet as pq
 
     if not messages:
         raise RuntimeError("protobuf parquet write needs at least one message")
     descriptor = messages[0].DESCRIPTOR
-    schema = schema_for(descriptor, max_recursion=max_recursion)
-    rows = [row_for(message, schema, max_recursion=max_recursion) for message in messages]
+    depth = max(max(1, anyvalue_depth(message)) for message in messages)
+    if depth > ANYVALUE_DEPTH_LIMIT:
+        raise RuntimeError(
+            f"OTLP AnyValue depth {depth} exceeds the OpenTelemetry limit {ANYVALUE_DEPTH_LIMIT}"
+        )
+    schema = pa.schema([_trace_field(field, depth) for field in descriptor.fields])
+    rows = [row_for(message, schema) for message in messages]
     table = pa.Table.from_pylist(rows, schema=schema)
     metadata = {
         b"parquet.proto.class": descriptor.full_name.encode(),
         b"parquet.proto.writeSpecsCompliant": b"true",
         b"parquet.proto.unwrapProtoWrappers": b"false",
         b"parquet.proto.maxRecursion": str(max_recursion).encode(),
+        b"otel.attribute_value_depth": str(depth).encode(),
+        b"otel.attribute_value_depth_limit": str(ANYVALUE_DEPTH_LIMIT).encode(),
     }
     descriptor_proto = descriptor.file.serialized_pb
     if descriptor_proto:
