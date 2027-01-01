@@ -44,6 +44,8 @@ ACTIVATION_LABEL_TABLE = "clt_activation_label_tier1"
 # OpenInference spans for one inference call. Not a Kudu twin: the engine
 # appends a finished call here. Hot token deltas are not rows.
 INFERENCE_SPAN_TABLE = "inference_span_tier1"
+# Prime-agent trajectories. The row points at an OTLP protobuf object.
+PRIME_TRACE_TABLE = "prime_trace_tier1"
 
 _TABLE_PROPERTIES = {
     "signals.tier": "1",
@@ -365,3 +367,38 @@ def register_inference_span_table(catalog: "Catalog | None" = None) -> str:
     except TableAlreadyExistsError:
         pass
     return table_id
+
+
+def register_prime_trace_table(catalog: "Catalog | None" = None) -> str:
+    """Idempotent Polaris create of prime_trace_tier1.
+
+    Each row names one prime-agent trajectory. The trajectory itself is the
+    Phoenix OTLP protobuf at s3_uri. Impala Iceberg DDL is not used
+    (#SL.00000027.SCHEMA2).
+    """
+    from pyiceberg.exceptions import NoSuchTableError, TableAlreadyExistsError
+
+    from signals.ops.prime_trace import COLUMNS
+
+    cat = catalog or load_polaris_catalog()
+    table_id = f"{NAMESPACE}.{PRIME_TRACE_TABLE}"
+    try:
+        cat.load_table(table_id)
+        return table_id
+    except NoSuchTableError:
+        pass
+    schema = _schema(COLUMNS)
+    props = dict(_TABLE_PROPERTIES)
+    props["signals.product"] = "gaius.prime.trace"
+    logger.info("Creating Polaris Iceberg table %s", table_id)
+    try:
+        cat.create_table(
+            identifier=table_id,
+            schema=schema,
+            partition_spec=_identity_spec(schema, "epoch_hour"),
+            properties=props,
+        )
+    except TableAlreadyExistsError:
+        pass
+    return table_id
+
